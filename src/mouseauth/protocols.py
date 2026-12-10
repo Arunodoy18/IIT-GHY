@@ -1,0 +1,158 @@
+"""The three evaluation protocols on Balabit.
+
+A  paper     Random 80/20 *window* split per user (paper Section 5.1.3 + Algorithm 1).
+             Extractor trained on the 80%; the 20% is embedded and split again into
+             iForest-fit / test. Windows from one session can land on both sides.
+B  session   Same idea, but split by whole *sessions*: a session is used for exactly one
+             of extractor training, iForest fitting, or testing.
+C  official  Balabit's own test set: extractor + iForest built from training_files,
+             scored on the 816 labelled test sessions (is_illegal from public_labels.csv).
+             One training session per user is held out for iForest fitting so the
+             iForest sees features of data the extractor never trained on.
+
+In A and B a window from user u is genuine for u's model and an impostor for every
+other user's model. In C labels come from public_labels.csv and scores are per session
+(mean of its window scores), with window-level numbers reported too.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from sklearn.ensemble import IsolationForest
+
+from .metrics import auc, eer
+from .preprocess import WindowSet
+from .train import TrainConfig, embed, train_extractor
+
+
+@dataclass
+class Featurizer:
+    """Turns windows into feature vectors: a trained extractor, or raw flattening."""
+    model: object | None
+
+    def __call__(self, X: np.ndarray) -> np.ndarray:
+        if self.model is None:
+            return X.reshape(len(X), -1)          # "iForest only" ablation
+        return embed(self.model, X)
+
+
+def _fit_featurizer(variant, ws: WindowSet, users, cfg, seed, val: WindowSet | None = None, verbose=True):
+    if variant == "raw":
+        return Featurizer(None), None, 0
+    idx = {u: i for i, u in enumerate(users)}
+    y = np.array([idx[u] for u in ws.user])
+    kw = {}
+    if val is not None and len(val):
+        kw = dict(X_val=val.X, y_val=np.array([idx[u] for u in val.user]))
+    model, hist = train_extractor(ws.X, y, len(users), variant, cfg, seed, verbose=verbose, **kw)
+    from .models import count_params
+    return Featurizer(model), hist, count_params(model, exclude_head=True)
+
+
+def _iforest(feats: np.ndarray, seed: int) -> IsolationForest:
+    return IsolationForest(n_estimators=100, random_state=seed).fit(feats)
+
+
+def _per_user_pool(fit_feats: dict, test_feats: np.ndarray, test_owner: np.ndarray, seed: int) -> dict:
+    """Modes A/B: each user's iForest scores the whole test pool."""
+    per_user = {}
+    for u, F in fit_feats.items():
+        forest = _iforest(F, seed)
+        score = forest.score_samples(test_feats)        # higher = more normal = more genuine
+        y = (test_owner == u).astype(int)
+        if 0 < y.sum() < len(y):
+            e, _ = eer(y, score)
+            per_user[u] = {"auc": auc(y, score), "eer": e, "n_genuine": int(y.sum()), "n_impostor": int(len(y) - y.sum())}
+    return per_user
+
+
+def _summary(per_user: dict) -> dict:
+    a = [v["auc"] for v in per_user.values()]
+    e = [v["eer"] for v in per_user.values()]
+    return {"auc": float(np.mean(a)), "eer": float(np.mean(e)), "n_users": len(per_user), "per_user": per_user}
+
+
+def run_paper(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True) -> dict:
+    rng = np.random.default_rng(seed)
+    users = sorted(set(ws.user))
+    ext_mask = np.zeros(len(ws), bool)
+    for u in users:
+        idx = rng.permutation(np.nonzero(ws.user == u)[0])
+        ext_mask[idx[: int(0.8 * len(idx))]] = True
+    feat, hist, n_params = _fit_featurizer(variant, ws.subset(ext_mask), users, cfg, seed, verbose=verbose)
+
+    held = ws.subset(~ext_mask)
+    F = feat(held.X)
+    fit_mask = np.zeros(len(held), bool)
+    for u in users:                         # Algorithm 1, line 7: split the extracted features again
+        idx = rng.permutation(np.nonzero(held.user == u)[0])
+        fit_mask[idx[: len(idx) // 2]] = True
+    fit_feats = {u: F[fit_mask & (held.user == u)] for u in users}
+    res = _summary(_per_user_pool(fit_feats, F[~fit_mask], held.user[~fit_mask], seed))
+    return {**res, "params": n_params, "history": hist}
+
+
+def _split_sessions(ws: WindowSet, rng, auth_fraction=0.4):
+    """Per user: sessions -> (extractor, iforest-fit, test), each session in exactly one."""
+    ext, fit, test = set(), set(), set()
+    for u in sorted(set(ws.user)):
+        sess = rng.permutation(sorted(set(ws.session[ws.user == u])))
+        n_auth = max(2, round(auth_fraction * len(sess)))
+        auth, ext_s = sess[:n_auth], sess[n_auth:]
+        half = max(1, len(auth) // 2)
+        ext.update(ext_s)
+        fit.update(auth[:half])
+        test.update(auth[half:])
+    return ext, fit, test
+
+
+def run_session(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True) -> dict:
+    rng = np.random.default_rng(seed)
+    users = sorted(set(ws.user))
+    ext, fit, test = _split_sessions(ws, rng)
+    in_ = lambda s: np.isin(ws.session, list(s))
+    feat, hist, n_params = _fit_featurizer(variant, ws.subset(in_(ext)), users, cfg, seed, verbose=verbose)
+
+    fit_ws, test_ws = ws.subset(in_(fit)), ws.subset(in_(test))
+    F_fit, F_test = feat(fit_ws.X), feat(test_ws.X)
+    fit_feats = {u: F_fit[fit_ws.user == u] for u in users}
+    res = _summary(_per_user_pool(fit_feats, F_test, test_ws.user, seed))
+    return {**res, "params": n_params, "history": hist}
+
+
+def run_official(train_ws: WindowSet, test_ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True) -> dict:
+    rng = np.random.default_rng(seed)
+    users = sorted(set(train_ws.user))
+    held = set()
+    for u in users:                         # one training session per user for iForest fitting
+        sess = sorted(set(train_ws.session[train_ws.user == u]))
+        held.add(sess[rng.integers(len(sess))])
+    held_mask = np.isin(train_ws.session, list(held))
+    feat, hist, n_params = _fit_featurizer(
+        variant, train_ws.subset(~held_mask), users, cfg, seed, val=train_ws.subset(held_mask), verbose=verbose
+    )
+
+    fit_ws = train_ws.subset(held_mask)
+    F_fit, F_test = feat(fit_ws.X), feat(test_ws.X)
+    per_user, per_user_win = {}, {}
+    for u in users:
+        forest = _iforest(F_fit[fit_ws.user == u], seed)
+        m = test_ws.user == u
+        if not m.any():
+            continue
+        score = forest.score_samples(F_test[m])
+        y_win = (test_ws.is_illegal[m] == 0).astype(int)
+        sess = test_ws.session[m]
+        uniq = np.unique(sess)
+        s_score = np.array([score[sess == s].mean() for s in uniq])
+        s_y = np.array([y_win[sess == s][0] for s in uniq])
+        if 0 < s_y.sum() < len(s_y):
+            e, _ = eer(s_y, s_score)
+            per_user[u] = {"auc": auc(s_y, s_score), "eer": e, "n_genuine": int(s_y.sum()), "n_impostor": int(len(s_y) - s_y.sum())}
+        if 0 < y_win.sum() < len(y_win):
+            e, _ = eer(y_win, score)
+            per_user_win[u] = {"auc": auc(y_win, score), "eer": e}
+    res = _summary(per_user)
+    win = _summary(per_user_win)
+    return {**res, "window_auc": win["auc"], "window_eer": win["eer"], "params": n_params, "history": hist}

@@ -1,0 +1,104 @@
+"""Command line: `mouseauth run --mode paper --variant full --repeats 3`."""
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+import numpy as np
+
+from .data import load_balabit
+from .preprocess import WindowSet, build_windows
+from .protocols import run_official, run_paper, run_session
+from .train import TrainConfig
+
+MODES = ["paper", "session", "official"]
+VARIANTS = ["full", "lstm", "no_mixconv", "no_slstm", "raw"]
+
+
+def _cached_windows(root: Path, window: int, stride: int | None, test: bool) -> WindowSet:
+    cache = root.parent / "cache" / f"balabit_{'test' if test else 'train'}_w{window}_s{stride or window}.npz"
+    if cache.exists():
+        d = np.load(cache)
+        return WindowSet(d["X"], d["user"], d["session"], d["is_illegal"])
+    sessions = [s for s in load_balabit(root, include_test=test) if s.split == ("test" if test else "train")]
+    ws = build_windows(sessions, window, stride, pad_short=test)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(cache, X=ws.X, user=ws.user, session=ws.session, is_illegal=ws.is_illegal)
+    return ws
+
+
+def cmd_run(args) -> None:
+    root = Path(args.data)
+    modes = MODES if args.mode == "all" else [args.mode]
+    variants = VARIANTS if args.variant == "all" else [args.variant]
+    cfg = TrainConfig(epochs=args.epochs, device=args.device)
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    train_ws = _cached_windows(root, args.window, args.stride, test=False)
+    print(f"train windows: {len(train_ws)}  shape {train_ws.X.shape[1:]}  users {len(set(train_ws.user))}")
+    test_ws = None
+    if "official" in modes:
+        test_ws = _cached_windows(root, args.window, args.stride, test=True)
+        print(f"official test windows: {len(test_ws)}  sessions {len(set(test_ws.session))}")
+
+    rows = []
+    for mode in modes:
+        for variant in variants:
+            runs = []
+            for r in range(args.repeats):
+                seed = args.seed + r
+                print(f"\n=== mode={mode} variant={variant} repeat={r + 1}/{args.repeats} seed={seed} ===")
+                t0 = time.time()
+                if mode == "paper":
+                    res = run_paper(train_ws, variant, cfg, seed, verbose=not args.quiet)
+                elif mode == "session":
+                    res = run_session(train_ws, variant, cfg, seed, verbose=not args.quiet)
+                else:
+                    res = run_official(train_ws, test_ws, variant, cfg, seed, verbose=not args.quiet)
+                res["seconds"] = time.time() - t0
+                hist = res.pop("history")
+                if hist is not None:
+                    (out_dir / f"history_{mode}_{variant}_seed{seed}.json").write_text(json.dumps(asdict(hist)))
+                print(f"  -> AUC {res['auc']:.4f}  EER {res['eer']:.4f}  ({res['seconds']:.0f}s)")
+                runs.append(res)
+            row = {
+                "mode": mode, "variant": variant, "repeats": len(runs),
+                "auc_mean": float(np.mean([x["auc"] for x in runs])), "auc_std": float(np.std([x["auc"] for x in runs])),
+                "eer_mean": float(np.mean([x["eer"] for x in runs])), "eer_std": float(np.std([x["eer"] for x in runs])),
+                "params": runs[0]["params"], "runs": runs,
+            }
+            rows.append(row)
+            (out_dir / f"result_{mode}_{variant}.json").write_text(json.dumps(row, indent=2))
+
+    print("\nmode      variant      AUC (%)          EER (%)          params")
+    for r in rows:
+        print(f"{r['mode']:9s} {r['variant']:12s} {100 * r['auc_mean']:6.2f} ± {100 * r['auc_std']:4.2f}   "
+              f"{100 * r['eer_mean']:6.2f} ± {100 * r['eer_std']:4.2f}   {r['params']}")
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(prog="mouseauth")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="train + evaluate on Balabit")
+    r.add_argument("--data", default="data/balabit")
+    r.add_argument("--mode", choices=MODES + ["all"], default="paper")
+    r.add_argument("--variant", choices=VARIANTS + ["all"], default="full")
+    r.add_argument("--repeats", type=int, default=3, help="Monte Carlo repetitions")
+    r.add_argument("--seed", type=int, default=0)
+    r.add_argument("--window", type=int, default=160)
+    r.add_argument("--stride", type=int, default=None, help="default: = window (no overlap)")
+    r.add_argument("--epochs", type=int, default=100)
+    r.add_argument("--device", default="auto", help="auto | mps | cpu | cuda")
+    r.add_argument("--out", default="results")
+    r.add_argument("--quiet", action="store_true")
+    r.set_defaults(func=cmd_run)
+    args = p.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

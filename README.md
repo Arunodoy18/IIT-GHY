@@ -1,1 +1,67 @@
-# IIT-GHY
+# IIT-GHY: continuous authentication from mouse dynamics
+
+A reproduction (and an honest re-evaluation) of:
+
+> X. Tao, Y. Huang, J. Liu, T. Wang, W. Zhao, C. Wang, J. Fu.
+> **User identity authentication via spatiotemporal mouse dynamics modeling.**
+> *Computer Networks* 287 (2026) 112502. doi:10.1016/j.comnet.2026.112502
+
+The system keeps checking, after login, that the person moving the mouse is still the account owner.
+A shared **sLSTM-MixConv** network turns each window of 160 mouse events into a feature vector,
+and a personal **Isolation Forest** per user flags windows that do not look like that user.
+
+## Roadmap
+- **Phase 1: reproduction** (this repo now). Balabit in three evaluation modes, the baselines and ablations; SapiMouse next.
+- **Phase 2: live demo.** A macOS mouse logger that enrolls you and scores your sessions in real time.
+
+## Setup
+```bash
+brew install uv                       # once
+uv venv --python 3.11 && uv pip install -e ".[dev]"
+bash scripts/download_data.sh         # clones Balabit into data/balabit
+.venv/bin/pytest -q                   # quick checks
+```
+
+## Run
+```bash
+# the paper's protocol, full model, 3 Monte Carlo repeats
+.venv/bin/mouseauth run --mode paper --variant full --repeats 3
+
+# everything: 3 modes × 5 variants
+.venv/bin/mouseauth run --mode all --variant all --repeats 3 --quiet
+```
+Results go to `results/` (one JSON per mode/variant plus training histories).
+
+| `--mode` | Meaning |
+|---|---|
+| `paper` | Random 80/20 window split per user, as in the paper |
+| `session` | Whole sessions are kept on one side of every split (no leakage between near-identical windows) |
+| `official` | Train on Balabit `training_files`, test on the 816 labelled sessions in `public_labels.csv` |
+
+| `--variant` | Meaning (paper Table 3 / Table 4) |
+|---|---|
+| `full` | sLSTM + MixConv + iForest (the proposed method) |
+| `lstm` | Plain LSTM (no switching gate) |
+| `no_mixconv` | sLSTM only |
+| `no_slstm` | MixConv only |
+| `raw` | iForest on raw windows, no network |
+
+## Layout
+```
+src/mouseauth/
+  data.py        Balabit loader
+  preprocess.py  cleaning, 12 per-event features, 160-event windows
+  models.py      SwitchingLSTM (sLSTM), MixConv1d, FeatureExtractor
+  train.py       extractor training (AdamW, lr 2e-3, batch 64, early stop 5)
+  protocols.py   the three evaluation modes + per-user iForest
+  metrics.py     AUC, EER
+  cli.py         `mouseauth run`
+docs/gaps.md        what the paper leaves out and what we decided
+docs/references.md  the paper's 32 references, by relevance
+```
+
+## Paper's reported numbers (targets)
+| Dataset | AUC | EER |
+|---|---|---|
+| Balabit | 99.45% | 2.87% |
+| SapiMouse | 99.10% | 3.14% |
