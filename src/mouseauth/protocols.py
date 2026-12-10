@@ -121,6 +121,38 @@ def run_session(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbos
     return {**res, "params": n_params, "history": hist}
 
 
+def run_user_split(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, within: str = "random",
+                   ext_fraction: float = 0.6, verbose=True) -> dict:
+    """SapiMouse protocol (paper Section 5.1.3): a random 60% of *users* train the extractor;
+    the other 40% are unseen users used only for authentication.
+
+    within="random"  (paper)   each auth user's windows split 50/50 at random into iForest-fit / test
+    within="session" (session) iForest fitted on the 3-min (and any longer) sessions, tested on the
+                               1-min session, i.e. genuine trials come from a different session
+    """
+    rng = np.random.default_rng(seed)
+    users = rng.permutation(sorted(set(ws.user)))
+    n_ext = int(round(ext_fraction * len(users)))
+    ext_users, auth_users = sorted(users[:n_ext]), sorted(users[n_ext:])
+    feat, hist, n_params = _fit_featurizer(variant, ws.subset(np.isin(ws.user, ext_users)), ext_users, cfg, seed, verbose=verbose)
+
+    auth = ws.subset(np.isin(ws.user, auth_users))
+    F = feat(auth.X)
+    if within == "random":
+        fit_mask = np.zeros(len(auth), bool)
+        for u in auth_users:
+            idx = rng.permutation(np.nonzero(auth.user == u)[0])
+            fit_mask[idx[: len(idx) // 2]] = True
+    elif within == "session":
+        fit_mask = ~np.char.endswith(auth.session.astype(str), "1min")
+    else:
+        raise ValueError(within)
+    fit_feats = {u: F[fit_mask & (auth.user == u)] for u in auth_users}
+    fit_feats = {u: f for u, f in fit_feats.items() if len(f)}
+    res = _summary(_per_user_pool(fit_feats, F[~fit_mask], auth.user[~fit_mask], seed))
+    return {**res, "params": n_params, "history": hist}
+
+
 def run_official(train_ws: WindowSet, test_ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True) -> dict:
     rng = np.random.default_rng(seed)
     users = sorted(set(train_ws.user))

@@ -11,4 +11,13 @@ else
   echo "data/balabit already present"
 fi
 
-# SapiMouse (Antal et al., 2021) is added in a later step.
+# SapiMouse raw logs (Antal et al., 2021). The GitHub repo only has preprocessed |dx|,|dy|
+# blocks; the raw per-event logs are on the authors' university page.
+if [ ! -d data/sapimouse ]; then
+  echo "Downloading SapiMouse raw data..."
+  curl -fSL -o data/sapimouse.zip https://www.ms.sapientia.ro/~manyi/sapimouse/sapimouse.zip
+  unzip -q data/sapimouse.zip -d data/      # creates data/sapimouse/userN/*.csv
+  rm data/sapimouse.zip
+else
+  echo "data/sapimouse already present"
+fi

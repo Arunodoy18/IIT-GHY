@@ -29,6 +29,30 @@ def _read_session(path: Path) -> pd.DataFrame:
     return df
 
 
+def load_sapimouse(root: str | Path) -> list[Session]:
+    """SapiMouse (Antal et al., 2021): <root>/userN/session_<date>_<1min|3min|5min>.csv
+
+    Columns: client timestamp (ms), button, state, x, y. Timestamps are converted to
+    seconds so preprocessing is identical to Balabit. Session ids are prefixed with the
+    user because file names repeat across users. `split` holds the session length tag.
+    """
+    root = Path(root)
+    if (root / "sapimouse").is_dir():
+        root = root / "sapimouse"
+    users = sorted((d for d in root.iterdir() if d.is_dir() and d.name.startswith("user")), key=lambda d: int(d.name[4:]))
+    if not users:
+        raise FileNotFoundError(f"{root} does not look like SapiMouse; run scripts/download_data.sh")
+    sessions = []
+    for user_dir in users:
+        for f in sorted(user_dir.glob("*.csv")):
+            df = pd.read_csv(f, header=0, names=["client_ts", "button", "state", "x", "y"])
+            df["client_ts"] = df["client_ts"] / 1000.0
+            df.insert(0, "record_ts", df["client_ts"])
+            tag = f.stem.rsplit("_", 1)[-1]          # 1min / 3min / 5min
+            sessions.append(Session(user_dir.name, f"{user_dir.name}/{f.stem}", tag, df))
+    return sessions
+
+
 def load_balabit(root: str | Path, include_test: bool = False) -> list[Session]:
     root = Path(root)
     if not (root / "training_files").is_dir():

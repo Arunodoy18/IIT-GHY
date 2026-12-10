@@ -16,6 +16,14 @@ we made the choice below. Each one is a single place in the code, so it can be c
 | 4c | Window overlap | Not stated | Non-overlapping (stride = 160) by default; `--stride` to change. | `preprocess.make_windows` |
 | 5 | "11.98 s authentication time" | Whole authentication phase, excluding training (Table 3 note) | We report compute per window separately from data-collection time. One decision needs 160 events, which takes about 10–60 s of real use in Balabit (median 2.8 events/s over a session). | — |
 
+## SapiMouse specifics
+- The SapiMouse GitHub repo only ships preprocessed |dx|,|dy| blocks of 128. We use the **raw logs** from the
+  authors' page (`sapimouse.zip`) so both datasets go through the same 12-feature pipeline.
+- Timestamps are milliseconds there (seconds in Balabit); the loader converts them.
+- Paper: "60% of the users ... for the feature extraction model, the remaining 40% ... for identity
+  authentication". The within-user fit/test split is not given: `paper` mode uses a random 50/50 window split,
+  `session` mode fits on the 3-min session and tests on the 1-min session.
+
 ## Things we kept exactly as the paper says
 - Window size 160 events; sLSTM 128 hidden; MixConv 32 channels; LeakyReLU.
 - AdamW, lr 0.002, batch 64, up to 100 epochs, early stopping patience 5.

@@ -9,21 +9,24 @@ from pathlib import Path
 
 import numpy as np
 
-from .data import load_balabit
+from .data import load_balabit, load_sapimouse
 from .preprocess import WindowSet, build_windows
-from .protocols import run_official, run_paper, run_session
+from .protocols import run_official, run_paper, run_session, run_user_split
 from .train import TrainConfig
 
 MODES = ["paper", "session", "official"]
 VARIANTS = ["full", "lstm", "no_mixconv", "no_slstm", "raw"]
 
 
-def _cached_windows(root: Path, window: int, stride: int | None, test: bool) -> WindowSet:
-    cache = root.parent / "cache" / f"balabit_{'test' if test else 'train'}_w{window}_s{stride or window}.npz"
+def _cached_windows(root: Path, window: int, stride: int | None, test: bool, dataset: str = "balabit") -> WindowSet:
+    cache = root.parent / "cache" / f"{dataset}_{'test' if test else 'train'}_w{window}_s{stride or window}.npz"
     if cache.exists():
         d = np.load(cache)
         return WindowSet(d["X"], d["user"], d["session"], d["is_illegal"])
-    sessions = [s for s in load_balabit(root, include_test=test) if s.split == ("test" if test else "train")]
+    if dataset == "sapimouse":
+        sessions = load_sapimouse(root)
+    else:
+        sessions = [s for s in load_balabit(root, include_test=test) if s.split == ("test" if test else "train")]
     ws = build_windows(sessions, window, stride, pad_short=test)
     cache.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(cache, X=ws.X, user=ws.user, session=ws.session, is_illegal=ws.is_illegal)
@@ -31,14 +34,17 @@ def _cached_windows(root: Path, window: int, stride: int | None, test: bool) -> 
 
 
 def cmd_run(args) -> None:
-    root = Path(args.data)
-    modes = MODES if args.mode == "all" else [args.mode]
+    root = Path(args.data or f"data/{args.dataset}")
+    sapi = args.dataset == "sapimouse"
+    modes = (["paper", "session"] if sapi else MODES) if args.mode == "all" else [args.mode]
+    if sapi and "official" in modes:
+        raise SystemExit("SapiMouse has no official test set; use --mode paper or session")
     variants = VARIANTS if args.variant == "all" else [args.variant]
     cfg = TrainConfig(epochs=args.epochs, device=args.device)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    train_ws = _cached_windows(root, args.window, args.stride, test=False)
+    train_ws = _cached_windows(root, args.window, args.stride, test=False, dataset=args.dataset)
     print(f"train windows: {len(train_ws)}  shape {train_ws.X.shape[1:]}  users {len(set(train_ws.user))}")
     test_ws = None
     if "official" in modes:
@@ -53,7 +59,10 @@ def cmd_run(args) -> None:
                 seed = args.seed + r
                 print(f"\n=== mode={mode} variant={variant} repeat={r + 1}/{args.repeats} seed={seed} ===")
                 t0 = time.time()
-                if mode == "paper":
+                if sapi:
+                    res = run_user_split(train_ws, variant, cfg, seed, within="random" if mode == "paper" else "session",
+                                         verbose=not args.quiet)
+                elif mode == "paper":
                     res = run_paper(train_ws, variant, cfg, seed, verbose=not args.quiet)
                 elif mode == "session":
                     res = run_session(train_ws, variant, cfg, seed, verbose=not args.quiet)
@@ -62,17 +71,17 @@ def cmd_run(args) -> None:
                 res["seconds"] = time.time() - t0
                 hist = res.pop("history")
                 if hist is not None:
-                    (out_dir / f"history_{mode}_{variant}_seed{seed}.json").write_text(json.dumps(asdict(hist)))
+                    (out_dir / f"history_{args.dataset}_{mode}_{variant}_seed{seed}.json").write_text(json.dumps(asdict(hist)))
                 print(f"  -> AUC {res['auc']:.4f}  EER {res['eer']:.4f}  ({res['seconds']:.0f}s)")
                 runs.append(res)
             row = {
-                "mode": mode, "variant": variant, "repeats": len(runs),
+                "dataset": args.dataset, "mode": mode, "variant": variant, "repeats": len(runs),
                 "auc_mean": float(np.mean([x["auc"] for x in runs])), "auc_std": float(np.std([x["auc"] for x in runs])),
                 "eer_mean": float(np.mean([x["eer"] for x in runs])), "eer_std": float(np.std([x["eer"] for x in runs])),
                 "params": runs[0]["params"], "runs": runs,
             }
             rows.append(row)
-            (out_dir / f"result_{mode}_{variant}.json").write_text(json.dumps(row, indent=2))
+            (out_dir / f"result_{args.dataset}_{mode}_{variant}.json").write_text(json.dumps(row, indent=2))
 
     print("\nmode      variant      AUC (%)          EER (%)          params")
     for r in rows:
@@ -83,8 +92,9 @@ def cmd_run(args) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(prog="mouseauth")
     sub = p.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("run", help="train + evaluate on Balabit")
-    r.add_argument("--data", default="data/balabit")
+    r = sub.add_parser("run", help="train + evaluate")
+    r.add_argument("--dataset", choices=["balabit", "sapimouse"], default="balabit")
+    r.add_argument("--data", default=None, help="dataset folder (default: data/<dataset>)")
     r.add_argument("--mode", choices=MODES + ["all"], default="paper")
     r.add_argument("--variant", choices=VARIANTS + ["all"], default="full")
     r.add_argument("--repeats", type=int, default=3, help="Monte Carlo repetitions")

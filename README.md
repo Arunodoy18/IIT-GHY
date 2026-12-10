@@ -11,14 +11,14 @@ A shared **sLSTM-MixConv** network turns each window of 160 mouse events into a 
 and a personal **Isolation Forest** per user flags windows that do not look like that user.
 
 ## Roadmap
-- **Phase 1: reproduction** (this repo now). Balabit in three evaluation modes, the baselines and ablations; SapiMouse next.
+- **Phase 1: reproduction** (this repo now). Balabit (3 evaluation modes) and SapiMouse (2 modes), the baselines and ablations.
 - **Phase 2: live demo.** A macOS mouse logger that enrolls you and scores your sessions in real time.
 
 ## Setup
 ```bash
 brew install uv                       # once
 uv venv --python 3.11 && uv pip install -e ".[dev]"
-bash scripts/download_data.sh         # clones Balabit into data/balabit
+bash scripts/download_data.sh         # Balabit -> data/balabit, SapiMouse raw logs -> data/sapimouse
 .venv/bin/pytest -q                   # quick checks
 ```
 
@@ -27,8 +27,11 @@ bash scripts/download_data.sh         # clones Balabit into data/balabit
 # the paper's protocol, full model, 3 Monte Carlo repeats
 .venv/bin/mouseauth run --mode paper --variant full --repeats 3
 
-# everything: 3 modes × 5 variants
-.venv/bin/mouseauth run --mode all --variant all --repeats 3 --quiet
+# everything: 3 modes × 5 variants, overlapping windows (stride 32)
+.venv/bin/mouseauth run --mode all --variant all --repeats 3 --stride 32 --quiet
+
+# SapiMouse (modes: paper, session)
+.venv/bin/mouseauth run --dataset sapimouse --mode all --variant full --repeats 3 --stride 32
 ```
 Results go to `results/` (one JSON per mode/variant plus training histories).
 
@@ -37,6 +40,10 @@ Results go to `results/` (one JSON per mode/variant plus training histories).
 | `paper` | Random 80/20 window split per user, as in the paper |
 | `session` | Whole sessions are kept on one side of every split (no leakage between near-identical windows) |
 | `official` | Train on Balabit `training_files`, test on the 816 labelled sessions in `public_labels.csv` |
+
+On **SapiMouse** a random 60% of users train the extractor and the other 40% (never seen by it) are
+authenticated, as in the paper. `paper` splits each test user's windows 50/50 at random;
+`session` fits the iForest on the 3-minute session and tests on the 1-minute one.
 
 | `--variant` | Meaning (paper Table 3 / Table 4) |
 |---|---|
@@ -49,7 +56,7 @@ Results go to `results/` (one JSON per mode/variant plus training histories).
 ## Layout
 ```
 src/mouseauth/
-  data.py        Balabit loader
+  data.py        Balabit and SapiMouse loaders
   preprocess.py  cleaning, 12 per-event features, 160-event windows
   models.py      SwitchingLSTM (sLSTM), MixConv1d, FeatureExtractor
   train.py       extractor training (AdamW, lr 2e-3, batch 64, early stop 5)
