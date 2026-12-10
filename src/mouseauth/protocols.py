@@ -19,7 +19,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
+from sklearn.decomposition import PCA
 from sklearn.ensemble import IsolationForest
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import OneClassSVM
 
 from .metrics import auc, eer
 from .preprocess import WindowSet
@@ -54,17 +57,65 @@ def _iforest(feats: np.ndarray, seed: int) -> IsolationForest:
     return IsolationForest(n_estimators=100, random_state=seed).fit(feats)
 
 
-def _per_user_pool(fit_feats: dict, test_feats: np.ndarray, test_owner: np.ndarray, seed: int) -> dict:
-    """Modes A/B: each user's iForest scores the whole test pool."""
-    per_user = {}
+AUTHENTICATORS = ["iforest", "iforest_pca", "ocsvm", "centroid"]
+
+
+class _Authenticators:
+    """Per-user one-class scorers; every score is "higher = more genuine".
+
+    iforest      Isolation Forest on the embeddings (the paper's choice)
+    iforest_pca  PCA-whitened embeddings (95% variance) -> Isolation Forest. Note that plain
+                 per-feature standardisation would change nothing: iForest splits are drawn
+                 uniformly between each feature's min and max, so they are scale-invariant.
+    ocsvm        standardised embeddings -> one-class SVM (RBF, nu=0.1)
+    centroid     standardised embeddings -> minus Euclidean distance to the user's mean
+    Shared transforms (PCA, scaler) are fitted on all users' enrollment features only.
+    """
+
+    def __init__(self, names, fit_feats: dict, seed: int):
+        self.names, self.seed = list(names), seed
+        all_fit = np.concatenate(list(fit_feats.values()))
+        self.scaler = StandardScaler().fit(all_fit)
+        self.pca = PCA(n_components=0.95, whiten=True, random_state=seed).fit(all_fit) if "iforest_pca" in names else None
+
+    def fit_user(self, name: str, F: np.ndarray):
+        if name == "iforest":
+            return _iforest(F, self.seed).score_samples
+        if name == "iforest_pca":
+            f = _iforest(self.pca.transform(F), self.seed)
+            return lambda X: f.score_samples(self.pca.transform(X))
+        if name == "ocsvm":
+            m = OneClassSVM(kernel="rbf", gamma="scale", nu=0.1).fit(self.scaler.transform(F))
+            return lambda X: m.decision_function(self.scaler.transform(X))
+        if name == "centroid":
+            mu = self.scaler.transform(F).mean(0)
+            return lambda X: -np.linalg.norm(self.scaler.transform(X) - mu, axis=1)
+        raise ValueError(name)
+
+
+def _per_user_pool(fit_feats: dict, test_feats: np.ndarray, test_owner: np.ndarray, seed: int,
+                   auths=("iforest",)) -> dict:
+    """Modes A/B: each user's model scores the whole test pool. Returns {authenticator: per_user}."""
+    A = _Authenticators(auths, fit_feats, seed)
+    out = {name: {} for name in auths}
     for u, F in fit_feats.items():
-        forest = _iforest(F, seed)
-        score = forest.score_samples(test_feats)        # higher = more normal = more genuine
         y = (test_owner == u).astype(int)
-        if 0 < y.sum() < len(y):
+        if not 0 < y.sum() < len(y):
+            continue
+        for name in auths:
+            score = A.fit_user(name, F)(test_feats)
             e, _ = eer(y, score)
-            per_user[u] = {"auc": auc(y, score), "eer": e, "n_genuine": int(y.sum()), "n_impostor": int(len(y) - y.sum())}
-    return per_user
+            out[name][u] = {"auc": auc(y, score), "eer": e, "n_genuine": int(y.sum()), "n_impostor": int(len(y) - y.sum())}
+    return out
+
+
+def _pool_result(by_auth: dict) -> dict:
+    """Primary numbers from the first authenticator, plus a summary per authenticator."""
+    first = next(iter(by_auth))
+    res = _summary(by_auth[first])
+    if len(by_auth) > 1:
+        res["by_auth"] = {k: {kk: vv for kk, vv in _summary(v).items() if kk != "per_user"} for k, v in by_auth.items()}
+    return res
 
 
 def _summary(per_user: dict) -> dict:
@@ -73,7 +124,7 @@ def _summary(per_user: dict) -> dict:
     return {"auc": float(np.mean(a)), "eer": float(np.mean(e)), "n_users": len(per_user), "per_user": per_user}
 
 
-def run_paper(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True) -> dict:
+def run_paper(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True, auths=("iforest",)) -> dict:
     rng = np.random.default_rng(seed)
     users = sorted(set(ws.user))
     ext_mask = np.zeros(len(ws), bool)
@@ -89,7 +140,7 @@ def run_paper(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=
         idx = rng.permutation(np.nonzero(held.user == u)[0])
         fit_mask[idx[: len(idx) // 2]] = True
     fit_feats = {u: F[fit_mask & (held.user == u)] for u in users}
-    res = _summary(_per_user_pool(fit_feats, F[~fit_mask], held.user[~fit_mask], seed))
+    res = _pool_result(_per_user_pool(fit_feats, F[~fit_mask], held.user[~fit_mask], seed, auths))
     return {**res, "params": n_params, "history": hist}
 
 
@@ -107,7 +158,7 @@ def _split_sessions(ws: WindowSet, rng, auth_fraction=0.4):
     return ext, fit, test
 
 
-def run_session(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True) -> dict:
+def run_session(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True, auths=("iforest",)) -> dict:
     rng = np.random.default_rng(seed)
     users = sorted(set(ws.user))
     ext, fit, test = _split_sessions(ws, rng)
@@ -117,12 +168,12 @@ def run_session(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbos
     fit_ws, test_ws = ws.subset(in_(fit)), ws.subset(in_(test))
     F_fit, F_test = feat(fit_ws.X), feat(test_ws.X)
     fit_feats = {u: F_fit[fit_ws.user == u] for u in users}
-    res = _summary(_per_user_pool(fit_feats, F_test, test_ws.user, seed))
+    res = _pool_result(_per_user_pool(fit_feats, F_test, test_ws.user, seed, auths))
     return {**res, "params": n_params, "history": hist}
 
 
 def run_user_split(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, within: str = "random",
-                   ext_fraction: float = 0.6, verbose=True) -> dict:
+                   ext_fraction: float = 0.6, verbose=True, auths=("iforest",)) -> dict:
     """SapiMouse protocol (paper Section 5.1.3): a random 60% of *users* train the extractor;
     the other 40% are unseen users used only for authentication.
 
@@ -149,7 +200,7 @@ def run_user_split(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, wit
         raise ValueError(within)
     fit_feats = {u: F[fit_mask & (auth.user == u)] for u in auth_users}
     fit_feats = {u: f for u, f in fit_feats.items() if len(f)}
-    res = _summary(_per_user_pool(fit_feats, F[~fit_mask], auth.user[~fit_mask], seed))
+    res = _pool_result(_per_user_pool(fit_feats, F[~fit_mask], auth.user[~fit_mask], seed, auths))
     return {**res, "params": n_params, "history": hist}
 
 

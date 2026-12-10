@@ -18,13 +18,15 @@ class SwitchingLSTM(nn.Module):
     With use_switch=False this is a plain LSTM (the paper's LSTM baseline).
     """
 
-    def __init__(self, in_dim: int, hidden: int = 128, use_switch: bool = True):
+    def __init__(self, in_dim: int, hidden: int = 128, use_switch: bool = True, input_path: bool = True):
         super().__init__()
         self.use_switch = use_switch
+        self.input_path = input_path
         self.lstm = nn.LSTM(in_dim, hidden, batch_first=True)
         if use_switch:
             self.switch = nn.Linear(hidden + in_dim, hidden)
-            self.skip = nn.Identity() if in_dim == hidden else nn.Linear(in_dim, hidden)
+            if input_path:
+                self.skip = nn.Identity() if in_dim == hidden else nn.Linear(in_dim, hidden)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:  # x: (B, T, F) -> (B, T, H)
         h, _ = self.lstm(x)
@@ -32,6 +34,8 @@ class SwitchingLSTM(nn.Module):
             return h
         h_prev = torch.cat([torch.zeros_like(h[:, :1]), h[:, :-1]], dim=1)
         s = torch.sigmoid(self.switch(torch.cat([h_prev, x], dim=-1)))
+        if not self.input_path:       # diagnostic: gate only, no (1 - s) * x_t shortcut
+            return s * h
         return (1 - s) * self.skip(x) + s * h
 
 
@@ -86,11 +90,12 @@ class FeatureExtractor(nn.Module):
         use_rnn: bool = True,
         use_switch: bool = True,
         use_mixconv: bool = True,
+        input_path: bool = True,
     ):
         super().__init__()
         if not (use_rnn or use_mixconv):
             raise ValueError("need at least one branch")
-        self.rnn = SwitchingLSTM(in_dim, hidden, use_switch) if use_rnn else None
+        self.rnn = SwitchingLSTM(in_dim, hidden, use_switch, input_path) if use_rnn else None
         self.mix = MixConv1d(in_dim, conv_channels) if use_mixconv else None
         fused = (hidden if use_rnn else 0) + (conv_channels if use_mixconv else 0)
         self.fuse = nn.Sequential(nn.Linear(fused, embed_dim), nn.LeakyReLU())
@@ -113,6 +118,8 @@ VARIANTS = {
     "no_mixconv": dict(use_rnn=True, use_switch=True, use_mixconv=False),
     "no_slstm": dict(use_rnn=False, use_switch=False, use_mixconv=True),
     "lstm": dict(use_rnn=True, use_switch=False, use_mixconv=False),
+    # diagnostic: full model without the (1 - s) * x_t shortcut
+    "full_noskip": dict(use_rnn=True, use_switch=True, use_mixconv=True, input_path=False),
 }
 
 

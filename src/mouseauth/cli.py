@@ -11,11 +11,12 @@ import numpy as np
 
 from .data import load_balabit, load_sapimouse
 from .preprocess import WindowSet, build_windows
-from .protocols import run_official, run_paper, run_session, run_user_split
+from .protocols import AUTHENTICATORS, run_official, run_paper, run_session, run_user_split
 from .train import TrainConfig
 
 MODES = ["paper", "session", "official"]
 VARIANTS = ["full", "lstm", "no_mixconv", "no_slstm", "raw"]
+DIAGNOSTIC_VARIANTS = ["full_noskip"]   # not part of --variant all
 
 
 def _cached_windows(root: Path, window: int, stride: int | None, test: bool, dataset: str = "balabit") -> WindowSet:
@@ -39,7 +40,13 @@ def cmd_run(args) -> None:
     modes = (["paper", "session"] if sapi else MODES) if args.mode == "all" else [args.mode]
     if sapi and "official" in modes:
         raise SystemExit("SapiMouse has no official test set; use --mode paper or session")
-    variants = VARIANTS if args.variant == "all" else [args.variant]
+    variants = VARIANTS if args.variant == "all" else args.variant.split(",")
+    auths = AUTHENTICATORS if args.auth == "all" else args.auth.split(",")
+    for a in auths:
+        if a not in AUTHENTICATORS:
+            raise SystemExit(f"unknown authenticator {a}; choose from {AUTHENTICATORS}")
+    if "official" in modes and auths != ["iforest"]:
+        raise SystemExit("--auth other than iforest is only supported in paper/session modes")
     cfg = TrainConfig(epochs=args.epochs, device=args.device)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -61,18 +68,20 @@ def cmd_run(args) -> None:
                 t0 = time.time()
                 if sapi:
                     res = run_user_split(train_ws, variant, cfg, seed, within="random" if mode == "paper" else "session",
-                                         verbose=not args.quiet)
+                                         verbose=not args.quiet, auths=auths)
                 elif mode == "paper":
-                    res = run_paper(train_ws, variant, cfg, seed, verbose=not args.quiet)
+                    res = run_paper(train_ws, variant, cfg, seed, verbose=not args.quiet, auths=auths)
                 elif mode == "session":
-                    res = run_session(train_ws, variant, cfg, seed, verbose=not args.quiet)
+                    res = run_session(train_ws, variant, cfg, seed, verbose=not args.quiet, auths=auths)
                 else:
                     res = run_official(train_ws, test_ws, variant, cfg, seed, verbose=not args.quiet)
                 res["seconds"] = time.time() - t0
                 hist = res.pop("history")
                 if hist is not None:
                     (out_dir / f"history_{args.dataset}_{mode}_{variant}_seed{seed}.json").write_text(json.dumps(asdict(hist)))
-                print(f"  -> AUC {res['auc']:.4f}  EER {res['eer']:.4f}  ({res['seconds']:.0f}s)")
+                print(f"  -> AUC {res['auc']:.4f}  EER {res['eer']:.4f}  ({res['seconds']:.0f}s)", flush=True)
+                for a, v in res.get("by_auth", {}).items():
+                    print(f"     {a:12s} AUC {v['auc']:.4f}  EER {v['eer']:.4f}", flush=True)
                 runs.append(res)
             row = {
                 "dataset": args.dataset, "mode": mode, "variant": variant, "repeats": len(runs),
@@ -80,6 +89,13 @@ def cmd_run(args) -> None:
                 "eer_mean": float(np.mean([x["eer"] for x in runs])), "eer_std": float(np.std([x["eer"] for x in runs])),
                 "params": runs[0]["params"], "runs": runs,
             }
+            if "by_auth" in runs[0]:
+                row["by_auth"] = {
+                    a: {"auc_mean": float(np.mean([x["by_auth"][a]["auc"] for x in runs])),
+                        "auc_std": float(np.std([x["by_auth"][a]["auc"] for x in runs])),
+                        "eer_mean": float(np.mean([x["by_auth"][a]["eer"] for x in runs])),
+                        "eer_std": float(np.std([x["by_auth"][a]["eer"] for x in runs]))}
+                    for a in runs[0]["by_auth"]}
             rows.append(row)
             (out_dir / f"result_{args.dataset}_{mode}_{variant}.json").write_text(json.dumps(row, indent=2))
 
@@ -87,6 +103,12 @@ def cmd_run(args) -> None:
     for r in rows:
         print(f"{r['mode']:9s} {r['variant']:12s} {100 * r['auc_mean']:6.2f} ± {100 * r['auc_std']:4.2f}   "
               f"{100 * r['eer_mean']:6.2f} ± {100 * r['eer_std']:4.2f}   {r['params']}")
+    if any("by_auth" in r for r in rows):
+        print("\nmode      variant      authenticator  AUC (%)          EER (%)")
+        for r in rows:
+            for a, v in r.get("by_auth", {}).items():
+                print(f"{r['mode']:9s} {r['variant']:12s} {a:13s}  {100 * v['auc_mean']:6.2f} ± {100 * v['auc_std']:4.2f}   "
+                      f"{100 * v['eer_mean']:6.2f} ± {100 * v['eer_std']:4.2f}")
 
 
 def main() -> None:
@@ -96,7 +118,9 @@ def main() -> None:
     r.add_argument("--dataset", choices=["balabit", "sapimouse"], default="balabit")
     r.add_argument("--data", default=None, help="dataset folder (default: data/<dataset>)")
     r.add_argument("--mode", choices=MODES + ["all"], default="paper")
-    r.add_argument("--variant", choices=VARIANTS + ["all"], default="full")
+    r.add_argument("--variant", default="full",
+                   help=f"one of {VARIANTS + DIAGNOSTIC_VARIANTS}, a comma list, or 'all'")
+    r.add_argument("--auth", default="iforest", help=f"authenticator(s): {AUTHENTICATORS}, comma list, or 'all'")
     r.add_argument("--repeats", type=int, default=3, help="Monte Carlo repetitions")
     r.add_argument("--seed", type=int, default=0)
     r.add_argument("--window", type=int, default=160)
