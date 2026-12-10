@@ -82,8 +82,39 @@ Balabit, 3 repeats, stride 32. `full_noskip` = full model with the switch gate's
    **99.36 / 3.20** in paper mode, close to the paper's 99.45 / 2.87, and the best numbers in session mode come
    from LSTM + centroid / OCSVM. With strong authenticators, MixConv and the switch gate add nothing over LSTM.
 
+## Diagnostics on the official test set and SapiMouse
+
+3 repeats, stride 32. Cells: AUC / EER (%). Official = session-level scores on Balabit's 816 labelled
+test sessions. SapiMouse users scored here were never seen by the extractor.
+
+| Setting | Variant | iforest | iforest_pca | ocsvm | centroid |
+|---|---|---|---|---|---|
+| Balabit official | full | 86.58 / 18.93 | 89.33 / 16.88 | 88.26 / 18.73 | 89.51 / 17.31 |
+| Balabit official | lstm | 88.60 / 16.71 | 88.96 / 15.66 | 90.60 / 16.45 | **92.16 / 14.82** |
+| Balabit official | full_noskip | 87.13 / 17.27 | 88.04 / 18.43 | 87.87 / 19.17 | 89.22 / 16.91 |
+| SapiMouse paper | full | 89.88 / 17.11 | 81.65 / 25.24 | 88.65 / 18.34 | 84.66 / 22.20 |
+| SapiMouse paper | lstm | 91.63 / 15.27 | 84.81 / 22.31 | 91.32 / 15.57 | 90.02 / 17.02 |
+| SapiMouse paper | full_noskip | 92.12 / 14.63 | 86.10 / 21.04 | **92.32 / 14.21** | 90.30 / 16.53 |
+| SapiMouse session | full | 85.11 / 21.52 | 76.47 / 29.65 | 82.32 / 24.22 | 80.72 / 25.59 |
+| SapiMouse session | lstm | 86.78 / 19.93 | 78.82 / 27.69 | 85.38 / 21.59 | 86.05 / 20.88 |
+| SapiMouse session | full_noskip | **87.48 / 19.35** | 80.07 / 26.48 | 86.36 / 20.38 | 86.23 / 20.72 |
+
+Official mode, window-level (single 160-event decision): best is lstm + centroid, 88.16 / 17.78.
+Official-mode standard deviations are large (±1.5–3 points), so differences there under ~2 points are noise.
+
+**Paper reports (SapiMouse):** 99.10 / 3.14.
+
+### What holds across all five settings
+1. **Removing the shortcut always helps the full model** (iForest EER): Balabit paper 6.15 → 4.56,
+   session 13.62 → 11.80, official 18.93 → 17.27, SapiMouse paper 17.11 → 14.63, session 21.52 → 19.35.
+2. **full_noskip vs plain LSTM is mixed:** ahead on SapiMouse and Balabit paper mode, behind on the
+   official set. Neither is clearly better.
+3. **The best authenticator depends on whether the users were seen in training.** Balabit (extractor trained
+   on the same 10 people): centroid / OCSVM win. SapiMouse (unseen users): the paper's iForest is as good or
+   better. For Phase 2 (a new user enrolling) the SapiMouse result is the relevant one.
+4. **PCA whitening hurts on SapiMouse** (6–8 EER points) and is neutral on the official set.
+5. **SapiMouse is far from the paper's 3.14% EER:** best 14.21% (random split) and 19.35% (cross-session).
+
 ## Next experiments
-- Re-check Gap 2: alternative placements of the switch (e.g. shortcut on the LSTM *input* side, or switch
-  applied inside the recurrence).
-- Official mode and SapiMouse with `lstm` / `full_noskip` + `ocsvm`.
-- 3 repeats + baselines on SapiMouse.
+- Re-check Gap 2: alternative placements of the switch (e.g. inside the recurrence).
+- Phase 2 live demo, using full_noskip or lstm + iForest.

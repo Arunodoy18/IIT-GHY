@@ -204,11 +204,12 @@ def run_user_split(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, wit
     return {**res, "params": n_params, "history": hist}
 
 
-def run_official(train_ws: WindowSet, test_ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True) -> dict:
+def run_official(train_ws: WindowSet, test_ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True,
+                 auths=("iforest",)) -> dict:
     rng = np.random.default_rng(seed)
     users = sorted(set(train_ws.user))
     held = set()
-    for u in users:                         # one training session per user for iForest fitting
+    for u in users:                         # one training session per user for authenticator fitting
         sess = sorted(set(train_ws.session[train_ws.user == u]))
         held.add(sess[rng.integers(len(sess))])
     held_mask = np.isin(train_ws.session, list(held))
@@ -218,24 +219,31 @@ def run_official(train_ws: WindowSet, test_ws: WindowSet, variant: str, cfg: Tra
 
     fit_ws = train_ws.subset(held_mask)
     F_fit, F_test = feat(fit_ws.X), feat(test_ws.X)
-    per_user, per_user_win = {}, {}
+    fit_feats = {u: F_fit[fit_ws.user == u] for u in users}
+    A = _Authenticators(auths, fit_feats, seed)
+    sess_res = {a: {} for a in auths}
+    win_res = {a: {} for a in auths}
     for u in users:
-        forest = _iforest(F_fit[fit_ws.user == u], seed)
         m = test_ws.user == u
         if not m.any():
             continue
-        score = forest.score_samples(F_test[m])
         y_win = (test_ws.is_illegal[m] == 0).astype(int)
         sess = test_ws.session[m]
         uniq = np.unique(sess)
-        s_score = np.array([score[sess == s].mean() for s in uniq])
         s_y = np.array([y_win[sess == s][0] for s in uniq])
-        if 0 < s_y.sum() < len(s_y):
-            e, _ = eer(s_y, s_score)
-            per_user[u] = {"auc": auc(s_y, s_score), "eer": e, "n_genuine": int(s_y.sum()), "n_impostor": int(len(s_y) - s_y.sum())}
-        if 0 < y_win.sum() < len(y_win):
-            e, _ = eer(y_win, score)
-            per_user_win[u] = {"auc": auc(y_win, score), "eer": e}
-    res = _summary(per_user)
-    win = _summary(per_user_win)
+        for a in auths:
+            score = A.fit_user(a, fit_feats[u])(F_test[m])
+            s_score = np.array([score[sess == s].mean() for s in uniq])   # session score = mean window score
+            if 0 < s_y.sum() < len(s_y):
+                e, _ = eer(s_y, s_score)
+                sess_res[a][u] = {"auc": auc(s_y, s_score), "eer": e, "n_genuine": int(s_y.sum()), "n_impostor": int(len(s_y) - s_y.sum())}
+            if 0 < y_win.sum() < len(y_win):
+                e, _ = eer(y_win, score)
+                win_res[a][u] = {"auc": auc(y_win, score), "eer": e}
+    res = _pool_result(sess_res)
+    win = _summary(win_res[auths[0]])
+    if "by_auth" in res:
+        for a in auths:
+            w = _summary(win_res[a])
+            res["by_auth"][a].update(window_auc=w["auc"], window_eer=w["eer"])
     return {**res, "window_auc": win["auc"], "window_eer": win["eer"], "params": n_params, "history": hist}

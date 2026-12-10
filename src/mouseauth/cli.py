@@ -45,8 +45,6 @@ def cmd_run(args) -> None:
     for a in auths:
         if a not in AUTHENTICATORS:
             raise SystemExit(f"unknown authenticator {a}; choose from {AUTHENTICATORS}")
-    if "official" in modes and auths != ["iforest"]:
-        raise SystemExit("--auth other than iforest is only supported in paper/session modes")
     cfg = TrainConfig(epochs=args.epochs, device=args.device)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -74,7 +72,7 @@ def cmd_run(args) -> None:
                 elif mode == "session":
                     res = run_session(train_ws, variant, cfg, seed, verbose=not args.quiet, auths=auths)
                 else:
-                    res = run_official(train_ws, test_ws, variant, cfg, seed, verbose=not args.quiet)
+                    res = run_official(train_ws, test_ws, variant, cfg, seed, verbose=not args.quiet, auths=auths)
                 res["seconds"] = time.time() - t0
                 hist = res.pop("history")
                 if hist is not None:
