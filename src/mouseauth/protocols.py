@@ -124,21 +124,32 @@ def _summary(per_user: dict) -> dict:
     return {"auc": float(np.mean(a)), "eer": float(np.mean(e)), "n_users": len(per_user), "per_user": per_user}
 
 
-def run_paper(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True, auths=("iforest",)) -> dict:
+def split_paper(ws: WindowSet, seed: int):
+    """Paper-mode split. Returns (ext_mask over ws, held WindowSet, fit_mask over held).
+
+    ext: 80% of each user's windows (extractor training); held: the other 20%, split again
+    50/50 into authenticator-fit / test (Algorithm 1, line 7).
+    """
     rng = np.random.default_rng(seed)
     users = sorted(set(ws.user))
     ext_mask = np.zeros(len(ws), bool)
     for u in users:
         idx = rng.permutation(np.nonzero(ws.user == u)[0])
         ext_mask[idx[: int(0.8 * len(idx))]] = True
-    feat, hist, n_params = _fit_featurizer(variant, ws.subset(ext_mask), users, cfg, seed, verbose=verbose)
-
     held = ws.subset(~ext_mask)
-    F = feat(held.X)
     fit_mask = np.zeros(len(held), bool)
-    for u in users:                         # Algorithm 1, line 7: split the extracted features again
+    for u in users:
         idx = rng.permutation(np.nonzero(held.user == u)[0])
         fit_mask[idx[: len(idx) // 2]] = True
+    return ext_mask, held, fit_mask
+
+
+def run_paper(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True, auths=("iforest",)) -> dict:
+    users = sorted(set(ws.user))
+    ext_mask, held, fit_mask = split_paper(ws, seed)
+    feat, hist, n_params = _fit_featurizer(variant, ws.subset(ext_mask), users, cfg, seed, verbose=verbose)
+
+    F = feat(held.X)
     fit_feats = {u: F[fit_mask & (held.user == u)] for u in users}
     res = _pool_result(_per_user_pool(fit_feats, F[~fit_mask], held.user[~fit_mask], seed, auths))
     return {**res, "params": n_params, "history": hist}

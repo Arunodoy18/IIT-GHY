@@ -137,3 +137,22 @@ def embed(model: FeatureExtractor, X: np.ndarray, batch_size: int = 512) -> np.n
     device = next(model.parameters()).device
     out = [model.embed(torch.from_numpy(X[i : i + batch_size]).to(device)).cpu().numpy() for i in range(0, len(X), batch_size)]
     return np.concatenate(out) if out else np.empty((0, model.fuse[0].out_features), np.float32)
+
+
+def save_model(path, model: FeatureExtractor, variant: str, users: list, cfg: TrainConfig, meta: dict | None = None) -> None:
+    """Save a trained extractor with everything needed to rebuild it."""
+    torch.save({
+        "variant": variant, "users": list(users), "config": cfg.__dict__,
+        "state_dict": {k: v.cpu() for k, v in model.state_dict().items()},
+        "meta": meta or {},
+    }, path)
+
+
+def load_model(path, device: str = "auto") -> tuple[FeatureExtractor, dict]:
+    ckpt = torch.load(path, map_location="cpu", weights_only=False)
+    cfg = TrainConfig(**ckpt["config"])
+    from .preprocess import N_FEATURES
+    model = FeatureExtractor(N_FEATURES, len(ckpt["users"]), cfg.hidden, cfg.conv_channels, cfg.embed_dim, **VARIANTS[ckpt["variant"]])
+    model.load_state_dict(ckpt["state_dict"])
+    model.to(pick_device(device)).eval()
+    return model, ckpt

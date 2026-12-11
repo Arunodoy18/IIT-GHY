@@ -1,0 +1,3 @@
+stride,overlap_pct,auc,eer,source
+160,0,94.31,12.63,results/result_paper_full.json
+32,80,98.03,6.21,results/stride32/result_paper_full.json

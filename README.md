@@ -14,10 +14,18 @@ and a personal **Isolation Forest** per user flags windows that do not look like
 - **Phase 1: reproduction** (this repo now). Balabit (3 evaluation modes) and SapiMouse (2 modes), the baselines and ablations.
 - **Phase 2: live demo.** A macOS mouse logger that enrolls you and scores your sessions in real time.
 
+## For reviewers
+- **`reports/reproduction_report.pdf`**: 5-page comparison with the paper (what reproduces, what doesn't, why)
+- **`notebooks/balabit_reproduction.ipynb`**: step-by-step walkthrough with outputs, runs in about 1 minute using `models/`
+- **`docs/gaps.md`**: every detail the paper leaves out and the choice we made
+
+Rebuild them with `scripts/collect_results.py`, `scripts/build_report.py`, `scripts/build_notebook.py`
+(then `jupyter nbconvert --to notebook --execute --inplace notebooks/balabit_reproduction.ipynb`).
+
 ## Setup
 ```bash
 brew install uv                       # once
-uv venv --python 3.11 && uv pip install -e ".[dev]"
+uv venv --python 3.11 && uv pip install -e ".[dev]" nbformat nbconvert ipykernel
 bash scripts/download_data.sh         # Balabit -> data/balabit, SapiMouse raw logs -> data/sapimouse
 .venv/bin/pytest -q                   # quick checks
 ```
