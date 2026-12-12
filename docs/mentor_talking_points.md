@@ -2,8 +2,8 @@
 
 ## The one-line message
 > "I implemented the paper end to end on Balabit. The baseline and the ablation pattern reproduce, but the headline
-> 2.87% EER does not: I get 6.15% with the architecture as described. I traced the gap to two details the paper
-> doesn't specify, and with one change I get 3.20%. I also show how much the numbers depend on the evaluation protocol."
+> 2.87% EER does not: I get 6.15% with the architecture as described, and 4.56% after removing the input shortcut in the
+> switching gate, a detail the paper doesn't fully specify. I also show how much the numbers depend on the evaluation protocol."
 
 Lead with this. Don't say "everything matches": the table on page 1 of the report shows it doesn't, and a mentor
 trusts a student who says so up front.
@@ -38,6 +38,7 @@ trusts a student who says so up front.
 | Full model 99.45 / 2.87 | ❌ not reproduced | 98.19 / 6.15 |
 | sLSTM beats LSTM | ❌ not as written | Holds after removing the gate's input shortcut |
 | sLSTM removes gradient spikes | 🟡 partly | Both show spikes; sLSTM's are smaller |
+| **Our selected model: full, no shortcut (Fix A)** | 🟡 close | **98.94 / 4.56** with the paper's iForest; best of our sLSTM-MixConv versions in all three modes |
 | Full model, input embedded first (Fix B) | 🟡 close | 98.85 / 4.63 with the paper's iForest; 188k params, paper has 114.4k |
 | Best result we found | — | LSTM + one-class SVM: 99.36 / 3.20 |
 
@@ -51,7 +52,8 @@ which keeps their equation as written).
 
 **"Is the model overfitting?"**
 On new sessions, partly. With whole sessions held out, training accuracy is about 93% and validation about 81%. The paper's
-random split hides this, because overlapping windows land on both sides.
+random split hides this, because overlapping windows land on both sides. I tried stopping on unseen sessions, dropout and
+stronger weight decay. None helped: EER rose from 11.80 to about 16.4, because training stopped after 1-5 epochs.
 
 **"Maybe your implementation is wrong?"**
 Three checks say the pipeline itself is sound. The parameter count matches the paper's to within 0.6%. The LSTM

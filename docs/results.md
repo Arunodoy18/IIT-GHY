@@ -131,8 +131,17 @@ Cells: AUC / EER (%).
    from having a shortcut at all.
 2. **Fix B is probably not the authors' exact design.** It has 188k parameters; the paper reports 114.4k, which `full` and
    `full_noskip` match. Some of its gain may come from the extra size.
-3. **Session and official modes are not finished.** Two of three session seeds completed (iForest EER 11.75 and 12.16);
-   official mode has not been run at stride 32.
+3. **On the stricter protocols the two fixes cannot be separated** (iForest, AUC / EER; Fix B run on a Colab T4):
+
+| Mode | full | full_noskip (Fix A) | full_embed (Fix B) |
+|---|---|---|---|
+| session | 92.81 / 13.62 | 94.12 ± 0.69 / 11.80 ± 0.44 | 93.58 ± 0.85 / 12.26 ± 0.92 |
+| official | 86.58 / 18.93 | 87.13 ± 2.54 / 17.27 ± 2.11 | 86.85 ± 3.96 / 18.14 ± 3.89 |
+
+### Selected model: full_noskip (Fix A)
+Rule: the paper's iForest scorer, 3-seed means, consistent across all three modes, and the smaller model when results are within
+noise. Fix A has the lowest mean EER of the three sLSTM-MixConv versions in every mode, at a size (112k) close to the paper's.
+The variants were compared on test results, so its advantage may be slightly optimistic; on the official set it is within noise.
 
 ## Overfitting check
 
@@ -150,8 +159,23 @@ Paper and session modes validate on randomly chosen windows, which overlap train
 overfitting to sessions. Official mode validates on unseen sessions and shows a gap of about 12 points.
 The one-class SVM was picked by its test score, so treat its results as exploratory; the main comparison uses the paper's iForest.
 
+### Do standard overfitting controls help? No, in this setup
+`full_noskip`, session mode, 3 seeds, iForest. Settings were chosen on validation sessions only, before scoring on test sessions.
+
+| Training | Best epoch (per seed) | AUC | EER |
+|---|---|---|---|
+| Early stopping on random windows (used everywhere else) | 21, 27, 20 | 94.12 ± 0.69 | **11.80 ± 0.44** |
+| Early stopping on whole held-out sessions | 3, 5, 1 | 90.30 ± 0.43 | 16.42 ± 0.99 |
+| Same, plus tuned dropout (0 / 0.3) and weight decay (0.01 / 0.1) | 3, 5, 1 | 90.12 ± 0.87 | 16.47 ± 1.31 |
+
+- Early stopping on unseen sessions ends training after 1-5 epochs and leaves the extractor undertrained. Those runs also
+  train on fewer sessions, so the two effects are not separated here.
+- Validation never chose dropout. It chose weight decay 0.01 twice and 0.1 once, with no gain on test.
+- The session-mode test result of 11.80 is still valid: its test sessions are never used for training or validation.
+- The classifier's loss on unseen sessions is therefore a poor guide to authentication quality. A validation *EER* would be
+  a better stopping signal.
+
 ## Next experiments
-- Finish `full_embed` in session and official modes.
-- Session mode: validate on held-out sessions instead of random windows.
+- Session mode: early stopping on validation EER instead of classification loss.
 - Re-check Gap 2: alternative placements of the switch (e.g. inside the recurrence).
 - Phase 2 live demo, using full_noskip or lstm + iForest.

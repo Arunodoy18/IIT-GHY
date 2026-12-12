@@ -41,7 +41,7 @@ cmp_rows = "\n".join(
 )
 
 proto_rows = ""
-for v in ["full", "lstm", "full_noskip"]:
+for v in ["full", "lstm", "full_noskip", "full_embed"]:
     cells = "".join(f"<td>{o(m, v)[0]}</td><td>{o(m, v)[1]}</td>" for m in ["paper", "session", "official"])
     proto_rows += f"<tr><td>{R.VARIANT_LABEL[v]}</td>{cells}</tr>"
 
@@ -83,7 +83,8 @@ spatiotemporal mouse dynamics modeling.</i> Computer Networks 287 (2026) 112502.
 <b>Summary.</b> We implemented the full method from the paper's description; no code was released, and several details
 had to be inferred. The paper's <b>baseline and ablation pattern reproduce</b>: plain LSTM EER 5.23% vs 5.21% reported,
 and the same ranking of components. The <b>headline result does not</b>: our sLSTM-MixConv + iForest gets
-<b>98.19% AUC / 6.15% EER</b> against the reported <b>99.45% / 2.87%</b>. Our best configuration (plain LSTM features +
+<b>98.19% AUC / 6.15% EER</b> against the reported <b>99.45% / 2.87%</b>. Removing the
+switching gate's input shortcut brings this to <b>98.94% / 4.56%</b>, our best result with the paper's architecture and scorer. A different setup (plain LSTM features +
 one-class SVM) reaches <b>99.36% / 3.20%</b>. All of these numbers come from the paper's own evaluation protocol, which lets
 near-identical windows from one session appear in both training and test. Under stricter protocols, EER rises to
 <b>11–14%</b> (session-disjoint split) and <b>15–19%</b> (Balabit's official labelled test set).
@@ -129,7 +130,8 @@ and 18.93 → 17.27 on the official test set. The paper's exact formulation may 
 say how the 12-dim input and 128-dim state are combined.</p>
 <p>A second fix keeps Eq. 10 as written: embed the input to 128 dims before the sLSTM (<i>full_embed</i>). In the paper protocol it
 reaches {o('paper', 'full_embed')[0]} AUC and {o('paper', 'full_embed')[1]} EER, level with removing the shortcut. It has 188k parameters
-against the paper's 114.4k, so it is probably not the authors' exact design. Its other protocols are not finished.</p>
+against the paper's 114.4k, so it is probably not the authors' exact design. On the stricter protocols the two fixes are within noise of
+each other (table in 3c), so we prefer the smaller model without the shortcut.</p>
 
 <h3>3b. The choice of authenticator</h3>
 <table><tr><th>EER % (paper protocol)</th><th>Isolation Forest (paper)</th><th>One-class SVM</th><th>Distance to user mean</th><th>PCA + iForest</th></tr>
@@ -146,10 +148,16 @@ the EER. The paper does not say whether its windows overlap.</p>
 <p class="note">Session split: each recorded session is used for only one of training, enrollment or testing.
 Official test set: Balabit's 816 labelled test sessions (411 genuine, 405 impostor), scored per session; the paper did not use it.</p>
 
+<h3>3d. Overfitting</h3>
+<p>On unseen sessions the classifier's accuracy drops from about 93% (training) to 81% (validation) for the full model. We tried early
+stopping on whole held-out sessions, dropout and stronger weight decay (session split, no-shortcut model). None helped:
+EER went from 11.80% to 16.42% and 16.47%, because training then stopped after 1–5 epochs, and on less data.</p>
+
 <h2>4. Conclusions</h2>
 <ul>
 <li>The method can be implemented as described and works; its components rank as the paper says.</li>
-<li>The reported 99.45% / 2.87% was not reproduced with the paper's architecture (98.19% / 6.15%). Two unstated details
+<li>The reported 99.45% / 2.87% was not reproduced with the paper's architecture (98.19% / 6.15% as written,
+98.94% / 4.56% without the gate's shortcut). Two unstated details
 explain much of the gap: how the switching gate combines input and state, and window overlap combined with a random split.</li>
 <li>Numbers close to the paper's are reachable (99.36% / 3.20%) with plain LSTM features and a one-class SVM.</li>
 <li>For realistic continuous authentication (new sessions, labelled attacks), expect roughly 11–19% EER per 160-event decision.</li>
@@ -170,7 +178,7 @@ explain much of the gap: how the switching gate combines input and state, and wi
 .venv/bin/mouseauth run --mode paper   --variant full,lstm,full_noskip --auth all --repeats 3 --stride 32 --out results/diag
 .venv/bin/mouseauth run --mode session --variant full,lstm,full_noskip --auth all --repeats 3 --stride 32 --out results/diag
 .venv/bin/mouseauth run --mode official --variant full,lstm,full_noskip --auth all --repeats 3 --stride 32 --out results/diag_official
-.venv/bin/mouseauth run --mode paper   --variant full_embed --auth all --repeats 3 --stride 32 --out results/fixB
+.venv/bin/mouseauth run --mode all     --variant full_embed --auth all --repeats 3 --stride 32 --out results/fixB
 .venv/bin/python scripts/collect_results.py &amp;&amp; .venv/bin/python scripts/build_report.py</pre>
 <p class="note">Step-by-step walkthrough with live outputs: <code>notebooks/balabit_reproduction.ipynb</code>.</p>
 </body></html>
