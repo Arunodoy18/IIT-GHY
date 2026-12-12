@@ -4,7 +4,9 @@ import torch
 
 from mouseauth.metrics import eer
 from mouseauth.models import VARIANTS, FeatureExtractor, count_params
-from mouseauth.preprocess import N_FEATURES, clean, event_features, make_windows
+from mouseauth.preprocess import N_FEATURES, WindowSet, clean, event_features, make_windows
+from mouseauth.protocols import TUNE_GRID, _hold_out_sessions, _split_sessions, run_session
+from mouseauth.train import TrainConfig
 
 
 def _events(n=400):
@@ -50,3 +52,25 @@ def test_eer_perfect_and_random():
     y = np.array([1] * 50 + [0] * 50)
     assert eer(y, y.astype(float))[0] == 0.0
     assert abs(eer(y, np.random.default_rng(0).random(100))[0] - 0.5) < 0.2
+
+
+def _fake_windows():
+    rng = np.random.default_rng(0)
+    user = np.repeat(["a", "b"], 60)
+    session = np.array([f"{u}{i // 10}" for u in "ab" for i in range(60)])       # 6 sessions per user, 10 windows each
+    X = rng.normal(size=(120, 160, N_FEATURES)).astype(np.float32)
+    return WindowSet(X, user, session, np.full(120, -1))
+
+
+def test_held_out_sessions_are_whole_and_per_user():
+    ws = _fake_windows()
+    ext, fit, test = _split_sessions(ws, np.random.default_rng(0))
+    val = _hold_out_sessions(ws, ext, np.random.default_rng(0))
+    assert val < ext and not val & (fit | test)
+    assert {v[0] for v in val} == {"a", "b"}
+
+
+def test_tuning_picks_lowest_validation_loss():
+    res = run_session(_fake_windows(), "full_noskip", TrainConfig(epochs=1, device="cpu"), 0, verbose=False, tune=True)
+    assert len(res["tuning"]) == len(TUNE_GRID)
+    assert min(res["history"].val_loss) == min(t["val_loss"] for t in res["tuning"])

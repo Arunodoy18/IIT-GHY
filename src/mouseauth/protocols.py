@@ -16,7 +16,7 @@ other user's model. In C labels come from public_labels.csv and scores are per s
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 from sklearn.decomposition import PCA
@@ -169,17 +169,52 @@ def _split_sessions(ws: WindowSet, rng, auth_fraction=0.4):
     return ext, fit, test
 
 
-def run_session(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True, auths=("iforest",)) -> dict:
+# Overfitting controls tried by `--tune`. The first entry is the paper's setting (AdamW defaults, no dropout).
+TUNE_GRID = [dict(dropout=d, weight_decay=w) for d in (0.0, 0.3) for w in (0.01, 0.1)]
+
+
+def _hold_out_sessions(ws: WindowSet, sessions: set, rng, fraction=0.2) -> set:
+    """Pick about `fraction` of each user's extractor sessions (at least one) for validation."""
+    val = set()
+    for u in sorted(set(ws.user)):
+        mine = rng.permutation(sorted(set(ws.session[ws.user == u]) & sessions))
+        if len(mine) > 1:
+            val.update(mine[: max(1, round(fraction * len(mine)))])
+    return val
+
+
+def run_session(ws: WindowSet, variant: str, cfg: TrainConfig, seed: int, verbose=True, auths=("iforest",),
+                session_val: bool = False, tune: bool = False) -> dict:
+    """session_val: early-stop on whole held-out sessions instead of random windows.
+    tune: train every TUNE_GRID setting and keep the one with the lowest validation loss. Only that
+    one is scored, so the test sessions never influence the choice. Implies session_val.
+    """
     rng = np.random.default_rng(seed)
     users = sorted(set(ws.user))
     ext, fit, test = _split_sessions(ws, rng)
     in_ = lambda s: np.isin(ws.session, list(s))
-    feat, hist, n_params = _fit_featurizer(variant, ws.subset(in_(ext)), users, cfg, seed, verbose=verbose)
+    val_ws = None
+    if session_val or tune:
+        val_s = _hold_out_sessions(ws, ext, rng)
+        ext, val_ws = ext - val_s, ws.subset(in_(val_s))
+    best, tuning = None, []
+    for kw in (TUNE_GRID if tune and variant != "raw" else [{}]):
+        fitted = _fit_featurizer(variant, ws.subset(in_(ext)), users, replace(cfg, **kw), seed, val=val_ws, verbose=verbose)
+        if fitted[1] is None:                        # "raw" trains nothing
+            best = (0.0, fitted)
+            break
+        loss = min(fitted[1].val_loss)
+        tuning.append({**kw, "val_loss": loss})
+        if best is None or loss < best[0]:
+            best = (loss, fitted)
+    feat, hist, n_params = best[1]
 
     fit_ws, test_ws = ws.subset(in_(fit)), ws.subset(in_(test))
     F_fit, F_test = feat(fit_ws.X), feat(test_ws.X)
     fit_feats = {u: F_fit[fit_ws.user == u] for u in users}
     res = _pool_result(_per_user_pool(fit_feats, F_test, test_ws.user, seed, auths))
+    if tune:
+        res["tuning"] = tuning
     return {**res, "params": n_params, "history": hist}
 
 

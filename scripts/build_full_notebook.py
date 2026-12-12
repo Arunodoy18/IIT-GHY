@@ -41,6 +41,15 @@ Balabit dataset (`data/balabit`, fetched by `scripts/download_data.sh`).
 """)
 
 code("""
+# On Google Colab: fetch the dataset (Runtime > Change runtime type > T4 GPU first). Does nothing elsewhere.
+import sys, subprocess
+from pathlib import Path
+if "google.colab" in sys.modules and not Path("data/balabit").exists():
+    subprocess.run(["git", "clone", "--depth", "1",
+                    "https://github.com/balabit/Mouse-Dynamics-Challenge.git", "data/balabit"], check=True)
+""")
+
+code("""
 import time, json, warnings
 from datetime import datetime
 from pathlib import Path

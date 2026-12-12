@@ -103,6 +103,7 @@ class FeatureExtractor(nn.Module):
         use_mixconv: bool = True,
         input_path: bool = True,
         input_embed: bool = False,
+        dropout: float = 0.0,
     ):
         super().__init__()
         if not (use_rnn or use_mixconv):
@@ -111,6 +112,7 @@ class FeatureExtractor(nn.Module):
         self.mix = MixConv1d(in_dim, conv_channels) if use_mixconv else None
         fused = (hidden if use_rnn else 0) + (conv_channels if use_mixconv else 0)
         self.fuse = nn.Sequential(nn.Linear(fused, embed_dim), nn.LeakyReLU())
+        self.drop = nn.Dropout(dropout) if dropout else nn.Identity()   # training only; embed() is unaffected
         self.head = nn.Linear(embed_dim, n_classes)
 
     def embed(self, x: torch.Tensor) -> torch.Tensor:
@@ -122,7 +124,7 @@ class FeatureExtractor(nn.Module):
         return self.fuse(torch.cat(parts, dim=-1))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.head(self.embed(x))
+        return self.head(self.drop(self.embed(x)))
 
 
 VARIANTS = {

@@ -21,6 +21,8 @@ class TrainConfig:
     epochs: int = 100
     patience: int = 5
     val_fraction: float = 0.1
+    weight_decay: float = 0.01          # AdamW default
+    dropout: float = 0.0                # on the embedding, before the classification head
     device: str = "auto"
 
 
@@ -71,9 +73,9 @@ def train_extractor(
         X, y = X[idx[n_val:]], y[idx[n_val:]]
 
     model = FeatureExtractor(
-        X.shape[2], n_classes, cfg.hidden, cfg.conv_channels, cfg.embed_dim, **VARIANTS[variant]
+        X.shape[2], n_classes, cfg.hidden, cfg.conv_channels, cfg.embed_dim, dropout=cfg.dropout, **VARIANTS[variant]
     ).to(device)
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr)
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     loss_fn = nn.CrossEntropyLoss()
     train_dl = _loader(X, y.astype(np.int64), cfg.batch_size, True)
     val_dl = _loader(X_val, y_val.astype(np.int64), 512, False)

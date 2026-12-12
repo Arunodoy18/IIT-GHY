@@ -22,6 +22,11 @@ and a personal **Isolation Forest** per user flags windows that do not look like
 Rebuild them with `scripts/collect_results.py`, `scripts/build_report.py`, `scripts/build_notebook.py`
 (then `jupyter nbconvert --to notebook --execute --inplace notebooks/balabit_reproduction.ipynb`).
 
+## Run on Google Colab (no load on your own machine)
+Choose **Runtime → Change runtime type → T4 GPU**, then **Run all**.
+- [Remaining experiments](https://colab.research.google.com/github/Arunodoy18/IIT-GHY/blob/main/notebooks/colab_experiments.ipynb): Fix B, session-level validation and overfitting controls. Saves to Google Drive and resumes after a disconnect.
+- [Full implementation](https://colab.research.google.com/github/Arunodoy18/IIT-GHY/blob/main/notebooks/balabit_full_implementation.ipynb): the whole method, trained live.
+
 ## Setup
 ```bash
 brew install uv                       # once

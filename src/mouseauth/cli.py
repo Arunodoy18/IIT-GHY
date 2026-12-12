@@ -45,7 +45,12 @@ def cmd_run(args) -> None:
     for a in auths:
         if a not in AUTHENTICATORS:
             raise SystemExit(f"unknown authenticator {a}; choose from {AUTHENTICATORS}")
-    cfg = TrainConfig(epochs=args.epochs, device=args.device)
+    if (args.tune or args.val == "session") and (sapi or modes != ["session"]):
+        raise SystemExit("--tune and --val session only apply to Balabit with --mode session")
+    cfg = TrainConfig(epochs=args.epochs, device=args.device, dropout=args.dropout, weight_decay=args.weight_decay)
+    # a saved run is reused by --resume only if it was made with exactly these settings
+    settings = {"window": args.window, "stride": args.stride or args.window, "epochs": args.epochs, "auth": auths,
+                "dropout": args.dropout, "weight_decay": args.weight_decay, "val": args.val, "tune": args.tune}
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -63,6 +68,13 @@ def cmd_run(args) -> None:
             for r in range(args.repeats):
                 seed = args.seed + r
                 print(f"\n=== mode={mode} variant={variant} repeat={r + 1}/{args.repeats} seed={seed} ===")
+                run_file = out_dir / f"run_{args.dataset}_{mode}_{variant}_seed{seed}.json"
+                if args.resume and run_file.exists():
+                    saved = json.loads(run_file.read_text())
+                    if saved["settings"] == settings:
+                        print("  already done, reusing saved result", flush=True)
+                        runs.append(saved["result"])
+                        continue
                 t0 = time.time()
                 if sapi:
                     res = run_user_split(train_ws, variant, cfg, seed, within="random" if mode == "paper" else "session",
@@ -70,7 +82,8 @@ def cmd_run(args) -> None:
                 elif mode == "paper":
                     res = run_paper(train_ws, variant, cfg, seed, verbose=not args.quiet, auths=auths)
                 elif mode == "session":
-                    res = run_session(train_ws, variant, cfg, seed, verbose=not args.quiet, auths=auths)
+                    res = run_session(train_ws, variant, cfg, seed, verbose=not args.quiet, auths=auths,
+                                      session_val=args.val == "session", tune=args.tune)
                 else:
                     res = run_official(train_ws, test_ws, variant, cfg, seed, verbose=not args.quiet, auths=auths)
                 res["seconds"] = time.time() - t0
@@ -80,12 +93,17 @@ def cmd_run(args) -> None:
                 print(f"  -> AUC {res['auc']:.4f}  EER {res['eer']:.4f}  ({res['seconds']:.0f}s)", flush=True)
                 for a, v in res.get("by_auth", {}).items():
                     print(f"     {a:12s} AUC {v['auc']:.4f}  EER {v['eer']:.4f}", flush=True)
+                for t in res.get("tuning", []):
+                    print(f"     tried {t}", flush=True)
+                tmp = run_file.with_suffix(".tmp")          # write then rename: an interrupted save is never reused
+                tmp.write_text(json.dumps({"settings": settings, "result": res}))
+                tmp.replace(run_file)
                 runs.append(res)
             row = {
                 "dataset": args.dataset, "mode": mode, "variant": variant, "repeats": len(runs),
                 "auc_mean": float(np.mean([x["auc"] for x in runs])), "auc_std": float(np.std([x["auc"] for x in runs])),
                 "eer_mean": float(np.mean([x["eer"] for x in runs])), "eer_std": float(np.std([x["eer"] for x in runs])),
-                "params": runs[0]["params"], "runs": runs,
+                "params": runs[0]["params"], "settings": settings, "runs": runs,
             }
             if "by_auth" in runs[0]:
                 row["by_auth"] = {
@@ -126,6 +144,13 @@ def main() -> None:
     r.add_argument("--epochs", type=int, default=100)
     r.add_argument("--device", default="auto", help="auto | mps | cpu | cuda")
     r.add_argument("--out", default="results")
+    r.add_argument("--dropout", type=float, default=0.0)
+    r.add_argument("--weight-decay", type=float, default=0.01)
+    r.add_argument("--val", choices=["random", "session"], default="random",
+                   help="early stopping on random windows or on whole held-out sessions (session mode only)")
+    r.add_argument("--tune", action="store_true",
+                   help="choose dropout / weight decay on held-out validation sessions (session mode only)")
+    r.add_argument("--resume", action="store_true", help="skip seeds already finished with the same settings")
     r.add_argument("--quiet", action="store_true")
     r.set_defaults(func=cmd_run)
     args = p.parse_args()
