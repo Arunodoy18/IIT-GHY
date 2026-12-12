@@ -16,7 +16,7 @@ from .train import TrainConfig
 
 MODES = ["paper", "session", "official"]
 VARIANTS = ["full", "lstm", "no_mixconv", "no_slstm", "raw"]
-DIAGNOSTIC_VARIANTS = ["full_noskip"]   # not part of --variant all
+DIAGNOSTIC_VARIANTS = ["full_noskip", "full_embed"]   # not part of --variant all
 
 
 def _cached_windows(root: Path, window: int, stride: int | None, test: bool, dataset: str = "balabit") -> WindowSet:

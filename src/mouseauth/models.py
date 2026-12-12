@@ -16,12 +16,21 @@ class SwitchingLSTM(nn.Module):
     recurrence carries h_t or hs_t; we keep the standard LSTM recurrence on h_t and
     apply the switch at the output, which also lets nn.LSTM run as one fused kernel.
     With use_switch=False this is a plain LSTM (the paper's LSTM baseline).
+
+    Fix B (input_embed=True): instead of projecting x_t on the shortcut, embed the input
+    once, e_t = W_e x_t + b_e (in_dim -> hidden), and run the whole cell on e_t. Then x_t
+    and h_t have the same size and Eq. 10 holds exactly with an identity shortcut:
+        hs_t = (1 - s_t) * e_t + s_t * h_t
     """
 
-    def __init__(self, in_dim: int, hidden: int = 128, use_switch: bool = True, input_path: bool = True):
+    def __init__(self, in_dim: int, hidden: int = 128, use_switch: bool = True, input_path: bool = True,
+                 input_embed: bool = False):
         super().__init__()
         self.use_switch = use_switch
         self.input_path = input_path
+        self.embed_in = nn.Linear(in_dim, hidden) if input_embed else None
+        if input_embed:
+            in_dim = hidden
         self.lstm = nn.LSTM(in_dim, hidden, batch_first=True)
         if use_switch:
             self.switch = nn.Linear(hidden + in_dim, hidden)
@@ -29,6 +38,8 @@ class SwitchingLSTM(nn.Module):
                 self.skip = nn.Identity() if in_dim == hidden else nn.Linear(in_dim, hidden)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:  # x: (B, T, F) -> (B, T, H)
+        if self.embed_in is not None:
+            x = self.embed_in(x)
         h, _ = self.lstm(x)
         if not self.use_switch:
             return h
@@ -91,11 +102,12 @@ class FeatureExtractor(nn.Module):
         use_switch: bool = True,
         use_mixconv: bool = True,
         input_path: bool = True,
+        input_embed: bool = False,
     ):
         super().__init__()
         if not (use_rnn or use_mixconv):
             raise ValueError("need at least one branch")
-        self.rnn = SwitchingLSTM(in_dim, hidden, use_switch, input_path) if use_rnn else None
+        self.rnn = SwitchingLSTM(in_dim, hidden, use_switch, input_path, input_embed) if use_rnn else None
         self.mix = MixConv1d(in_dim, conv_channels) if use_mixconv else None
         fused = (hidden if use_rnn else 0) + (conv_channels if use_mixconv else 0)
         self.fuse = nn.Sequential(nn.Linear(fused, embed_dim), nn.LeakyReLU())
@@ -120,6 +132,8 @@ VARIANTS = {
     "lstm": dict(use_rnn=True, use_switch=False, use_mixconv=False),
     # diagnostic: full model without the (1 - s) * x_t shortcut
     "full_noskip": dict(use_rnn=True, use_switch=True, use_mixconv=True, input_path=False),
+    # Fix B: embed the input to `hidden` before the sLSTM so Eq. 10 holds exactly
+    "full_embed": dict(use_rnn=True, use_switch=True, use_mixconv=True, input_embed=True),
 }
 
 

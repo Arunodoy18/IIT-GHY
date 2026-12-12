@@ -38,6 +38,7 @@ trusts a student who says so up front.
 | Full model 99.45 / 2.87 | ❌ not reproduced | 98.19 / 6.15 |
 | sLSTM beats LSTM | ❌ not as written | Holds after removing the gate's input shortcut |
 | sLSTM removes gradient spikes | 🟡 partly | Both show spikes; sLSTM's are smaller |
+| Full model, input embedded first (Fix B) | 🟡 close | 98.85 / 4.63 with the paper's iForest; 188k params, paper has 114.4k |
 | Best result we found | — | LSTM + one-class SVM: 99.36 / 3.20 |
 
 ## Questions he may ask, and honest answers
@@ -45,7 +46,12 @@ trusts a student who says so up front.
 **"Why didn't you get 2.87%?"**
 The paper leaves out at least five details: the input features, how the 12-dim input and 128-dim state are combined
 in the switch gate, the training objective, window overlap, and the second split ratio. All are listed in
-`docs/gaps.md`. The switch-gate detail alone moves EER from 6.15 to 4.56.
+`docs/gaps.md`. The switch-gate detail alone moves EER from 6.15 to 4.56 (no shortcut) or 4.63 (input embedded first,
+which keeps their equation as written).
+
+**"Is the model overfitting?"**
+On new sessions, partly. With whole sessions held out, training accuracy is about 93% and validation about 81%. The paper's
+random split hides this, because overlapping windows land on both sides.
 
 **"Maybe your implementation is wrong?"**
 Three checks say the pipeline itself is sound. The parameter count matches the paper's to within 0.6%. The LSTM

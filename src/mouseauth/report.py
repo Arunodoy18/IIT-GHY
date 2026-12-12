@@ -34,6 +34,7 @@ PAPER_TABLE4 = pd.DataFrame([
 VARIANT_LABEL = {
     "full": "Full model (sLSTM + MixConv)",
     "full_noskip": "Full model, switch shortcut removed",
+    "full_embed": "Full model, input embedded before sLSTM (Fix B)",
     "lstm": "Plain LSTM",
     "no_mixconv": "sLSTM only",
     "no_slstm": "MixConv only",

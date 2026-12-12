@@ -115,6 +115,43 @@ Official-mode standard deviations are large (±1.5–3 points), so differences t
 4. **PCA whitening hurts on SapiMouse** (6–8 EER points) and is neutral on the official set.
 5. **SapiMouse is far from the paper's 3.14% EER:** best 14.21% (random split) and 19.35% (cross-session).
 
+## Fix B: embed the input before the sLSTM
+
+`full_embed` passes the 12 input features through `Linear(12 → 128)` and runs the whole sLSTM on the result, so x_t and h_t
+have the same size and Eq. 10 holds as written, with an identity shortcut. Balabit, paper mode, 3 repeats, stride 32.
+Cells: AUC / EER (%).
+
+| Variant | Params | iforest | iforest_pca | ocsvm | centroid |
+|---|---|---|---|---|---|
+| full (x_t projected on the shortcut) | 113,728 | 98.19 / 6.15 | 95.92 / 8.98 | 98.05 / 5.34 | 96.07 / 8.50 |
+| full_noskip (Fix A, no shortcut) | 112,064 | 98.94 / 4.56 | 97.68 / 6.68 | 99.04 / 3.56 | 98.08 / 5.42 |
+| full_embed (Fix B) | 187,968 | 98.85 / 4.63 | 97.11 / 7.08 | 98.89 / 3.59 | 97.59 / 5.70 |
+
+1. **Fix B is level with Fix A** and keeps Eq. 10 intact. So the loss in `full` comes from how x_t was resized, not
+   from having a shortcut at all.
+2. **Fix B is probably not the authors' exact design.** It has 188k parameters; the paper reports 114.4k, which `full` and
+   `full_noskip` match. Some of its gain may come from the extra size.
+3. **Session and official modes are not finished.** Two of three session seeds completed (iForest EER 11.75 and 12.16);
+   official mode has not been run at stride 32.
+
+## Overfitting check
+
+Accuracy at the early-stopping epoch, mean of 3 seeds:
+
+| Mode | Variant | Train | Validation |
+|---|---|---|---|
+| paper | full | 98.7 | 97.9 |
+| paper | full_embed | 98.9 | 98.5 |
+| session | full | 98.9 | 98.6 |
+| official | full | 92.8 | 80.9 |
+| official | lstm | 95.9 | 84.6 |
+
+Paper and session modes validate on randomly chosen windows, which overlap training windows by up to 80%, so they cannot reveal
+overfitting to sessions. Official mode validates on unseen sessions and shows a gap of about 12 points.
+The one-class SVM was picked by its test score, so treat its results as exploratory; the main comparison uses the paper's iForest.
+
 ## Next experiments
+- Finish `full_embed` in session and official modes.
+- Session mode: validate on held-out sessions instead of random windows.
 - Re-check Gap 2: alternative placements of the switch (e.g. inside the recurrence).
 - Phase 2 live demo, using full_noskip or lstm + iForest.

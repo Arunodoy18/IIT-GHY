@@ -127,6 +127,9 @@ The paper's claim that sLSTM trains better holds here.</p>
 improves the full model in every protocol we tested: EER 6.15 → 4.56 in the paper protocol, 13.62 → 11.80 with the session split,
 and 18.93 → 17.27 on the official test set. The paper's exact formulation may differ from our reading, because it does not
 say how the 12-dim input and 128-dim state are combined.</p>
+<p>A second fix keeps Eq. 10 as written: embed the input to 128 dims before the sLSTM (<i>full_embed</i>). In the paper protocol it
+reaches {o('paper', 'full_embed')[0]} AUC and {o('paper', 'full_embed')[1]} EER, level with removing the shortcut. It has 188k parameters
+against the paper's 114.4k, so it is probably not the authors' exact design. Its other protocols are not finished.</p>
 
 <h3>3b. The choice of authenticator</h3>
 <table><tr><th>EER % (paper protocol)</th><th>Isolation Forest (paper)</th><th>One-class SVM</th><th>Distance to user mean</th><th>PCA + iForest</th></tr>
@@ -167,6 +170,7 @@ explain much of the gap: how the switching gate combines input and state, and wi
 .venv/bin/mouseauth run --mode paper   --variant full,lstm,full_noskip --auth all --repeats 3 --stride 32 --out results/diag
 .venv/bin/mouseauth run --mode session --variant full,lstm,full_noskip --auth all --repeats 3 --stride 32 --out results/diag
 .venv/bin/mouseauth run --mode official --variant full,lstm,full_noskip --auth all --repeats 3 --stride 32 --out results/diag_official
+.venv/bin/mouseauth run --mode paper   --variant full_embed --auth all --repeats 3 --stride 32 --out results/fixB
 .venv/bin/python scripts/collect_results.py &amp;&amp; .venv/bin/python scripts/build_report.py</pre>
 <p class="note">Step-by-step walkthrough with live outputs: <code>notebooks/balabit_reproduction.ipynb</code>.</p>
 </body></html>

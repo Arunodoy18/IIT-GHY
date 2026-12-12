@@ -25,7 +25,7 @@
 <h1>Reproduction report</h1>
 <p class="sub"><b>Paper:</b> X. Tao, Y. Huang, J. Liu, T. Wang, W. Zhao, C. Wang, J. Fu. <i>User identity authentication via
 spatiotemporal mouse dynamics modeling.</i> Computer Networks 287 (2026) 112502.<br>
-<b>Dataset:</b> Balabit Mouse Dynamics Challenge &nbsp;·&nbsp; <b>Date:</b> 11 December 2026</p>
+<b>Dataset:</b> Balabit Mouse Dynamics Challenge &nbsp;·&nbsp; <b>Date:</b> 12 December 2026</p>
 
 <div class="box">
 <b>Summary.</b> We implemented the full method from the paper's description; no code was released, and several details
@@ -79,6 +79,9 @@ The paper's claim that sLSTM trains better holds here.</p>
 improves the full model in every protocol we tested: EER 6.15 → 4.56 in the paper protocol, 13.62 → 11.80 with the session split,
 and 18.93 → 17.27 on the official test set. The paper's exact formulation may differ from our reading, because it does not
 say how the 12-dim input and 128-dim state are combined.</p>
+<p>A second fix keeps Eq. 10 as written: embed the input to 128 dims before the sLSTM (<i>full_embed</i>). In the paper protocol it
+reaches 98.85 ± 0.23 AUC and 4.63 ± 0.56 EER, level with removing the shortcut. It has 188k parameters
+against the paper's 114.4k, so it is probably not the authors' exact design. Its other protocols are not finished.</p>
 
 <h3>3b. The choice of authenticator</h3>
 <table><tr><th>EER % (paper protocol)</th><th>Isolation Forest (paper)</th><th>One-class SVM</th><th>Distance to user mean</th><th>PCA + iForest</th></tr>
@@ -119,6 +122,7 @@ explain much of the gap: how the switching gate combines input and state, and wi
 .venv/bin/mouseauth run --mode paper   --variant full,lstm,full_noskip --auth all --repeats 3 --stride 32 --out results/diag
 .venv/bin/mouseauth run --mode session --variant full,lstm,full_noskip --auth all --repeats 3 --stride 32 --out results/diag
 .venv/bin/mouseauth run --mode official --variant full,lstm,full_noskip --auth all --repeats 3 --stride 32 --out results/diag_official
+.venv/bin/mouseauth run --mode paper   --variant full_embed --auth all --repeats 3 --stride 32 --out results/fixB
 .venv/bin/python scripts/collect_results.py &amp;&amp; .venv/bin/python scripts/build_report.py</pre>
 <p class="note">Step-by-step walkthrough with live outputs: <code>notebooks/balabit_reproduction.ipynb</code>.</p>
 </body></html>

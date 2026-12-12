@@ -29,7 +29,7 @@ def add(mode, variant, auth, auc_mean, auc_std, eer_mean, eer_std, params, repea
 
 
 # 1) main matrix (iForest only), then 2) diagnostics with all authenticators (same numbers for iforest)
-for folder in ["full", "diag", "diag_official"]:
+for folder in ["full", "diag", "diag_official", "fixB"]:
     for f in sorted((RES / folder).glob("result_*.json")):
         r = json.loads(f.read_text())
         if r.get("dataset", "balabit") != "balabit":
