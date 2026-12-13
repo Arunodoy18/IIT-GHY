@@ -25,7 +25,7 @@ Rebuild them with `scripts/collect_results.py`, `scripts/build_report.py`, `scri
 ## Run on Google Colab (no load on your own machine)
 Choose **Runtime → Change runtime type → T4 GPU**, then **Run all**.
 - [Remaining experiments](https://colab.research.google.com/github/Arunodoy18/IIT-GHY/blob/main/notebooks/colab_experiments.ipynb): Fix B, session-level validation and overfitting controls. Saves to Google Drive and resumes after a disconnect.
-- [Two further papers](https://colab.research.google.com/github/Arunodoy18/IIT-GHY/blob/main/notebooks/colab_two_papers.ipynb): Ciaramella 2022 (sessions as images) and Szilágyi 2024 (action LSTM). See `docs/two_papers.md`.
+- Two further papers, each in its own folder: [`papers/ciaramella_2022`](papers/ciaramella_2022) (sessions as images) and [`papers/szilagyi_2024`](papers/szilagyi_2024) (action LSTM).
 - [Full implementation](https://colab.research.google.com/github/Arunodoy18/IIT-GHY/blob/main/notebooks/balabit_full_implementation.ipynb): the whole method, trained live.
 
 ## Setup

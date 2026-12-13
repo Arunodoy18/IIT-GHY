@@ -1,6 +1,6 @@
 """Szilagyi et al. (LINDI 2024): mouse actions -> 23 features -> one LSTM classifier per user (DFL dataset).
 
-    python -m mouseauth.action_lstm --steps 10 --folds 1
+    python papers/szilagyi_2024/action_lstm.py --steps 10 --folds 1
 
 split=paper    consecutive 20% of every user's actions is the test block; it slides through 5 folds. Sequences of n actions
                never cross a block edge, so no action is in both training and test.
@@ -26,8 +26,8 @@ import torch.nn.functional as F
 from sklearn.metrics import confusion_matrix, precision_recall_fscore_support
 from torch import nn
 
-from .metrics import auc, eer
-from .train import pick_device
+from mouseauth.metrics import auc, eer
+from mouseauth.train import pick_device
 
 FEATURES = ["d", "dx", "dy", "dp", "speed", "speed_x", "speed_y", "v_mean", "vx_mean", "vy_mean", "acc", "acc_x", "acc_y",
             "a_mean", "ax_mean", "ay_mean", "jerk", "jerk_mean", "angle_sum", "angular_velocity", "n_points",
@@ -270,7 +270,7 @@ def main():
     p.add_argument("--batch", type=int, default=2048)
     p.add_argument("--max-actions", type=int, default=None, help="keep only the first N actions per user (quick test)")
     p.add_argument("--device", default="auto")
-    p.add_argument("--out", default="results/action_lstm")
+    p.add_argument("--out", default="results/szilagyi_2024")
     a = p.parse_args()
     device, out = pick_device(a.device), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)

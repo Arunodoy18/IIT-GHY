@@ -1,7 +1,7 @@
 import numpy as np
 import torch
 
-from mouseauth.action_lstm import CLICK, DRAG, FEATURES, MOVE, ActionLSTM, _read, extract_actions, make_sequences
+from action_lstm import CLICK, DRAG, FEATURES, MOVE, ActionLSTM, _read, extract_actions, make_sequences
 
 
 def _session(rows):

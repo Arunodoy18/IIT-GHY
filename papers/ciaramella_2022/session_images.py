@@ -1,6 +1,6 @@
 """Ciaramella et al. (ICMLA 2022): Balabit test sessions drawn as images, classified legal / illegal by a CNN.
 
-    python -m mouseauth.session_images --model vgg16 --split paper
+    python papers/ciaramella_2022/session_images.py --model vgg16 --split paper
 
 Follows the paper and the authors' script (github.com/vigimella/mouse-dynamics-plot-generation); the code here is new.
 
@@ -22,18 +22,20 @@ import torch.nn.functional as F
 from sklearn.metrics import confusion_matrix, precision_recall_fscore_support
 from torch import nn
 
-from .data import load_balabit
-from .metrics import auc, eer
-from .train import pick_device
+from mouseauth.data import load_balabit
+from mouseauth.metrics import auc, eer
+from mouseauth.train import pick_device
 
 SIZE = 110                                                       # Table III, "110x3"
-SETTINGS = {"lenet": (64, 30), "alexnet": (64, 30), "standard_cnn": (32, 25), "vgg16": (32, 30)}   # batch, epochs
+SETTINGS = {"lenet": (64, 30), "alexnet": (64, 30), "standard_cnn": (32, 25), "vgg16": (32, 30),          # batch, epochs
+            "vgg16_imagenet": (32, 30)}                          # same network, conv layers start from ImageNet weights
 LR = 1e-4
 PER_CLASS = 8000                                                 # augmented images per class
 KINDS = ["shift_x", "shift_y", "flip", "rotate", "brightness", "zoom"]
 PER_KIND = 9                                                     # images per kind and session -> pool of 54 per session
 PAPER = {  # Table IV: accuracy, AUC
-    "lenet": (0.6431, 0.6752), "alexnet": (0.7850, 0.8573), "standard_cnn": (0.8400, 0.9245), "vgg16": (0.9047, 0.9563)}
+    "lenet": (0.6431, 0.6752), "alexnet": (0.7850, 0.8573), "standard_cnn": (0.8400, 0.9245), "vgg16": (0.9047, 0.9563),
+    "vgg16_imagenet": (0.9047, 0.9563)}
 
 
 # ---------------------------------------------------------------- images
@@ -168,7 +170,24 @@ def _conv(i, o, k, **kw):
     return [nn.Conv2d(i, o, k, **kw), nn.ReLU()]
 
 
-def build_model(name: str, size: int = SIZE, channels: int = 3) -> nn.Module:
+class ImageNetNorm(nn.Module):
+    """ImageNet mean / std, the input scale the pretrained layers expect."""
+
+    def forward(self, x):
+        mean, std = x.new_tensor([0.485, 0.456, 0.406]), x.new_tensor([0.229, 0.224, 0.225])
+        return (x - mean[:, None, None]) / std[:, None, None]
+
+
+def build_model(name: str, size: int = SIZE, channels: int = 3, pretrained: bool = True) -> nn.Module:
+    if name == "vgg16_imagenet":
+        model = build_model("vgg16", size, channels)
+        if pretrained:
+            from torchvision.models import VGG16_Weights, vgg16
+            src = [m for m in vgg16(weights=VGG16_Weights.IMAGENET1K_V1).features if isinstance(m, nn.Conv2d)]
+            dst = [m for m in model[0] if isinstance(m, nn.Conv2d)]
+            for d, s in zip(dst, src, strict=True):
+                d.load_state_dict(s.state_dict())
+        return nn.Sequential(nn.Sequential(ImageNetNorm(), *model[0]), model[1]).train()
     if name == "lenet":
         body = [*_conv(channels, 6, 5), nn.AvgPool2d(2), *_conv(6, 16, 5), nn.AvgPool2d(2)]
         hidden = [(120, 0), (84, 0)]
@@ -257,6 +276,7 @@ def fit(name, Xtr, ytr, Xva, yva, device, seed, epochs=None, verbose=True):
             hist[k].append(val)
         if verbose:
             print(f"  epoch {e + 1:2d}  train {hist['train_acc'][-1]:.3f}  val {hist['val_acc'][-1]:.3f}", flush=True)
+    hist["collapsed"] = min(hist["train_loss"]) > 0.69            # ln 2 = 0.693: never better than guessing
     return model, hist
 
 
@@ -337,7 +357,7 @@ def main():
     p.add_argument("--epochs", type=int, default=None, help="default: Table III")
     p.add_argument("--per-class", type=int, default=PER_CLASS)
     p.add_argument("--device", default="auto")
-    p.add_argument("--out", default="results/session_images")
+    p.add_argument("--out", default="results/ciaramella_2022")
     p.add_argument("--quiet", action="store_true")
     a = p.parse_args()
     out = Path(a.out)
@@ -352,14 +372,15 @@ def main():
                     continue
                 res, model, _ = run(a.data, name, split, seed, a.device, a.epochs, a.per_class, verbose=not a.quiet)
                 res["settings"] = settings
-                if name == "vgg16" and seed == 0:                 # kept for Grad-CAM
-                    torch.save({k: v.half().cpu() for k, v in model.state_dict().items()}, out / f"vgg16_{split}.pt")
+                if name.startswith("vgg16") and seed == 0:                 # kept for Grad-CAM
+                    torch.save({k: v.half().cpu() for k, v in model.state_dict().items()}, out / f"{name}_{split}.pt")
                 tmp = f.with_suffix(".tmp")
                 tmp.write_text(json.dumps(res))
                 tmp.replace(f)
                 t = res["test"]
                 print(f"{name:13s} {split:8s} seed {seed}  acc {t['accuracy']:.4f}  AUC {t['auc']:.4f}  EER {t['eer']:.4f}  "
-                      f"(paper acc {PAPER[name][0]:.4f}, AUC {PAPER[name][1]:.4f})  {res['seconds']:.0f}s  {res['overlap']}",
+                      f"(paper acc {PAPER[name][0]:.4f}, AUC {PAPER[name][1]:.4f})  {res['seconds']:.0f}s  {res['overlap']}"
+                      f"{'  NEVER LEARNED' if res['history']['collapsed'] else ''}",
                       flush=True)
 
 

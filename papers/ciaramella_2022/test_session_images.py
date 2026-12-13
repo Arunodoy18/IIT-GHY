@@ -6,7 +6,7 @@ import pandas as pd
 import torch
 
 matplotlib.use("Agg")
-from mouseauth import session_images as S
+import session_images as S
 
 
 def test_standard_cnn_matches_table_1():
@@ -16,7 +16,7 @@ def test_standard_cnn_matches_table_1():
 
 def test_all_models_run_at_110():
     for name in S.SETTINGS:
-        assert S.build_model(name)(torch.zeros(1, 3, 110, 110)).shape == (1, 2)
+        assert S.build_model(name, pretrained=False)(torch.zeros(1, 3, 110, 110)).shape == (1, 2)
 
 
 def _events(n=300):
