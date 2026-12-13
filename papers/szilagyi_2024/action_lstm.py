@@ -204,8 +204,13 @@ def _scores(p: np.ndarray, y: np.ndarray) -> dict:
             "confusion": confusion_matrix(y, pred, labels=[0, 1]).tolist()}
 
 
-def train_user(table, parts, user: int, n: int, device, seed, epochs=100, patience=10, batch=2048, lr=1e-3):
-    """Binary classifier "is this user `user`?", everyone else negative. `table` is a tensor on `device`."""
+def train_user(table, parts, user: int, n: int, device, seed, epochs=100, patience=10, batch=2048, lr=1e-3, checks=1):
+    """Binary classifier "is this user `user`?", everyone else negative. `table` is a tensor on `device`.
+
+    Validation and test loss are measured `checks` times per pass over the training data; `patience` counts those checks.
+    """
+    amp = torch.autocast("cuda", torch.float16, enabled=device.type == "cuda")      # half precision: faster on a GPU
+    scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
     torch.manual_seed(seed)
     win = torch.arange(n, device=device)
     D = {k: (torch.from_numpy(s).to(device), torch.from_numpy((o == user).astype(np.int64)).to(device))
@@ -216,19 +221,23 @@ def train_user(table, parts, user: int, n: int, device, seed, epochs=100, patien
     def predict(part):
         model.eval()
         s, y = D[part]
-        with torch.no_grad():
-            z = torch.cat([model(table[i[:, None] + win]) for i in s.split(16384)])
+        with torch.no_grad(), amp:
+            z = torch.cat([model(table[i[:, None] + win]) for i in s.split(16384)]).float()
             return F.cross_entropy(z, y).item(), z.softmax(1)[:, 1]
 
     best = {"val": (np.inf, None, 0), "test": (np.inf, None, 0)}
     s, y = D["train"]
-    for ep in range(1, epochs + 1):
+    for ep in range(1, epochs * checks + 1):
+        if (ep - 1) % checks == 0:                                # new pass: every sequence is used once per pass
+            pieces = torch.randperm(len(s), device=device).tensor_split(checks)
         model.train()
-        for b in torch.randperm(len(s), device=device).split(batch):
-            loss = F.cross_entropy(model(table[s[b][:, None] + win]), y[b])
+        for b in pieces[(ep - 1) % checks].split(batch):
+            with amp:
+                loss = F.cross_entropy(model(table[s[b][:, None] + win]).float(), y[b])
             opt.zero_grad(set_to_none=True)
-            loss.backward()
-            opt.step()
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
         lv, _ = predict("val")
         lt, pt = predict("test")
         for k, l in (("val", lv), ("test", lt)):
@@ -237,7 +246,7 @@ def train_user(table, parts, user: int, n: int, device, seed, epochs=100, patien
         if patience and ep - max(best["val"][2], best["test"][2]) >= patience:
             break
     yt = D["test"][1].cpu().numpy()
-    return {f"by_{k}": {**_scores(best[k][1], yt), "epoch": best[k][2]} for k in best} | {"epochs_run": ep}
+    return {f"by_{k}": {**_scores(best[k][1], yt), "epoch": best[k][2] / checks} for k in best} | {"epochs_run": ep / checks}
 
 
 METRICS = ["precision", "recall", "f1", "auc", "accuracy", "eer"]
@@ -266,7 +275,8 @@ def main():
     p.add_argument("--split", choices=["paper", "random"], default="paper")
     p.add_argument("--users", type=int, default=None, help="only the first N users (quick test)")
     p.add_argument("--epochs", type=int, default=100)
-    p.add_argument("--patience", type=int, default=10, help="stop after N epochs without improvement; 0 = never")
+    p.add_argument("--patience", type=int, default=10, help="stop after N checks without improvement; 0 = never")
+    p.add_argument("--checks", type=int, default=4, help="validation/test checks per pass over the training data")
     p.add_argument("--batch", type=int, default=2048)
     p.add_argument("--max-actions", type=int, default=None, help="keep only the first N actions per user (quick test)")
     p.add_argument("--device", default="auto")
@@ -278,7 +288,7 @@ def main():
     if a.max_actions:
         actions = {u: v[: a.max_actions] for u, v in actions.items()}
     print(f"{a.dataset}: {len(actions)} users, {sum(map(len, actions.values()))} actions", flush=True)
-    settings = {"epochs": a.epochs, "patience": a.patience, "batch": a.batch, "max_actions": a.max_actions}
+    settings = {"epochs": a.epochs, "patience": a.patience, "batch": a.batch, "checks": a.checks, "max_actions": a.max_actions}
     for n in map(int, a.steps.split(",")):
         for fold in range(a.folds):
             table = parts = None
@@ -290,7 +300,7 @@ def main():
                     table, parts, rows, _ = make_sequences(actions, n, fold, a.split, fold)
                     table = torch.from_numpy(normalise(table, rows)).to(device)
                 t0 = time.time()
-                r = train_user(table, parts, ui, n, device, fold, a.epochs, a.patience, a.batch)
+                r = train_user(table, parts, ui, n, device, fold, a.epochs, a.patience, a.batch, checks=a.checks)
                 r |= {"dataset": a.dataset, "split": a.split, "steps": n, "fold": fold, "user": u, "settings": settings,
                       "seconds": time.time() - t0}
                 tmp = f.with_suffix(".tmp")
@@ -298,7 +308,7 @@ def main():
                 tmp.replace(f)
                 v = r["by_val"]
                 print(f"{a.split} n={n:2d} fold {fold} {u:7s} AUC {v['auc']:.4f}  F1 {v['f1']:.3f}  EER {v['eer']:.3f}  "
-                      f"({r['epochs_run']} epochs, {r['seconds']:.0f}s)", flush=True)
+                      f"({r['epochs_run']:g} epochs, {r['seconds']:.0f}s)", flush=True)
     print(summarise(out).to_string(index=False, float_format=lambda v: f"{v:.4f}"))
 
 
