@@ -2,9 +2,22 @@
 # Download the public datasets used by the paper into ./data
 #   bash scripts/download_data.sh            both datasets
 #   bash scripts/download_data.sh balabit    Balabit only
+#   bash scripts/download_data.sh dfl        DFL only (about 890 MB, 21 zip files)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p data
+
+if [ "${1:-all}" = "dfl" ]; then
+  mkdir -p data/dfl
+  for i in $(seq 1 21); do
+    if [ ! -f "data/dfl/User$i.zip" ]; then
+      echo "DFL user $i of 21"
+      curl -fsSL --retry 3 -o "data/dfl/User$i.zip.part" "https://www.ms.sapientia.ro/~manyi/DFL/User$i.zip"
+      mv "data/dfl/User$i.zip.part" "data/dfl/User$i.zip"
+    fi
+  done
+  exit 0
+fi
 
 if [ ! -d data/balabit ]; then
   echo "Downloading Balabit Mouse Dynamics Challenge..."
