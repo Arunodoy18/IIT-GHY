@@ -31,14 +31,18 @@ Paper's best: VGG-16, accuracy 0.9047, AUC 0.9563.
 
 Settings from Table III: learning rate 0.0001; batch 64 / 64 / 32 / 32 and 30 / 30 / 25 / 30 epochs for LeNet / AlexNet / Standard-CNN / VGG-16.
 
-## Results so far (one run each, accuracy / AUC)
+## Results (one run each, accuracy / AUC)
 | Model | Paper reports | Ours, paper's protocol | Ours, new sessions |
 |---|---|---|---|
 | LeNet | 0.643 / 0.675 | 0.751 / 0.832 | 0.589 / 0.622 |
 | AlexNet | 0.785 / 0.857 | 0.777 / 0.869 | 0.547 / 0.546 |
 | Standard-CNN | 0.840 / 0.925 | 0.781 / 0.879 | 0.603 / 0.650 |
 | VGG-16, random start | 0.905 / 0.956 | did not train (0.500) | did not train (0.500) |
-| VGG-16, ImageNet start | 0.905 / 0.956 | pending | pending |
+| **VGG-16, ImageNet start** | **0.905 / 0.956** | **0.876 / 0.955** | **0.623 / 0.666** |
+
+VGG-16 is the best model under both protocols, as in the paper. The paper does not say how it was initialised; ours learned only from
+ImageNet weights. In the paper's protocol every test image comes from a session also used in training, and 39.5% are identical to a
+training image. The new-sessions test has about 163 sessions, so its numbers can move by several points.
 
 ## Files
 - `session_images.py`: images, augmentation, models, training, Grad-CAM. Run `python papers/ciaramella_2022/session_images.py --help`
