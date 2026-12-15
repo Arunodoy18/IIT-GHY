@@ -12,7 +12,7 @@ Paper: 10 actions give AUC 0.9997 and F1 0.964; 20 actions give AUC 1.0000 and F
 | Batch size, learning rate | 2048, 0.001 |
 | Epochs | Up to 100 as in the paper. Loss is checked 4 times per epoch; training stops after 10 checks without improvement |
 | Angle formula `arctan(dy/dx)` is undefined for vertical moves | `arctan2` |
-| Folds | The paper averages 5. The notebook starts with 1 to save GPU time (`FOLDS`) |
+| Folds | The paper averages 5. The notebook runs all 5 (`FOLDS`); fold 0 alone takes about 1.5 hours of GPU time |
 
 **Point to raise:** the paper keeps the epoch with the lowest loss on the **test** data. We report that rule (`by_test`) and the
 honest one, choosing on validation data (`by_val`), from the same training run. Validation takes 10% of the training data.

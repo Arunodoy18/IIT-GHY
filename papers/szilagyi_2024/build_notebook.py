@@ -17,7 +17,7 @@ If Colab disconnects, do the same again: finished models are reused. Assumptions
 code("""
 #@title Settings and GPU check
 SAVE_TO_DRIVE = True   #@param {type:"boolean"}
-FOLDS = 1              #@param {type:"integer"}
+FOLDS = 5              #@param {type:"integer"}
 
 import subprocess
 if subprocess.run(["nvidia-smi", "-L"]).returncode != 0:
@@ -46,6 +46,9 @@ sys.path[:0] = [str(REPO / "src"), str(REPO / "papers/szilagyi_2024")]
 !pip install -q -e .
 OUT.mkdir(parents=True, exist_ok=True)
 Path("data/cache").mkdir(parents=True, exist_ok=True)
+for f in (REPO / "papers/szilagyi_2024/results").glob("dfl_*.json"):   # models finished in earlier sessions, from GitHub
+    if not (OUT / f.name).exists():
+        shutil.copy(f, OUT / f.name)
 saved = OUT / "actions_dfl.npz"
 first = OUT.parent / "two_papers/actions_dfl.npz"
 if first.exists() and not saved.exists():
