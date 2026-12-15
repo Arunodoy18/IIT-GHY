@@ -28,31 +28,47 @@ The block slides through the data in 5 folds. The user's actions are positive, t
 `--split random` is an extra check, not the paper's protocol: it splits overlapping sequences at random.
 
 ## Results
-One model per user, 21 users, first of the paper's 5 test blocks (fold 0), one run. Epoch chosen on validation data (`by_val`).
-Mean over users, with the median in brackets. Per-user files and `summary.csv` are in [`results/`](results/).
+The mentor's metrics are **AUC and EER**. The paper reports AUC but no EER, so our EER has no paper number to compare with.
+One model per user and fold, 21 users, epoch chosen on validation data (`by_val`). Per-model files and `summary.csv` are in
+[`results/`](results/).
 
-| Actions | AUC, ours | AUC, paper | F1, ours | F1, paper | EER, ours |
-|---|---|---|---|---|---|
-| 1 | 0.917 (0.954) | 0.784 | 0.350 (0.363) | 0.045 | 13.3% |
-| 2 | 0.927 (0.976) | 0.858 | 0.462 (0.434) | 0.149 | 11.3% |
-| 5 | 0.932 (0.982) | 0.958 | 0.565 (0.621) | 0.532 | 10.1% |
-| 10 | 0.932 (0.989) | 0.9997 | 0.628 (0.683) | 0.964 | 9.9% |
-| 20 | 0.937 (0.991) | 1.0000 | 0.672 (0.692) | 0.995 | 9.4% |
-| **10, random split** | **0.9999 (1.000)** | 0.9997 | **0.977 (0.980)** | 0.964 | 0.3% |
+### 10 actions, all 5 folds (the paper's full protocol; 105 models)
+The paper calls 10 actions enough. Mean over 21 users × 5 folds, median in brackets.
 
-Choosing the epoch on test data (the paper's rule, `by_test`) changes AUC by at most 0.01 and does not close the F1 gap.
+| | AUC | EER | F1 |
+|---|---|---|---|
+| **Ours** | **0.977 (0.992)** | **5.8% (4.6%)** | 0.691 (0.726) |
+| Paper (Tables III, IV) | 0.9997 | not reported | 0.964 |
 
-**What this shows**
-- With the split the paper describes, we beat it at 1 and 2 actions and fall well short at 10 and 20. Our scores rise only a
-  little with more actions; the paper's jump to an almost perfect score does not appear.
-- Splitting overlapping sequences at random, so test sequences share actions with training ones, reproduces the paper's
-  10-action numbers almost exactly: AUC 0.9999 against 0.9997, F1 0.977 against 0.964, and a spread between users as small as the
-  paper's (AUC standard deviation 0.0002 against 0.0003; ours under the proper split is 0.18). The paper says it avoided overlap,
-  and without its code we cannot check, so this is strong evidence rather than proof.
-- A few users pull our mean down. User5 scores AUC 0.19 at 10 actions: in the test block (the first 20% of their data) a typical
-  action has about 55 mouse points, against 11 or 12 in the rest, as if the device changed. Users 3, 12 and 18 score 0.83 to 0.88.
-  Under the random split every one of them scores 0.999 or more.
-- Still to run for a full match of the protocol: the other 4 test blocks (`FOLDS = 5`).
+| Test block (fold) | AUC | EER |
+|---|---|---|
+| 0 (first 20% of each user's data) | 0.932 | 9.9% |
+| 1 | 0.994 | 3.3% |
+| 2 | 0.989 | 4.8% |
+| 3 | 0.983 | 5.7% |
+| 4 | 0.987 | 5.2% |
+
+- Choosing the epoch on test data, the paper's rule, gives AUC 0.978 and EER 5.5%: almost no change.
+- Users differ a lot: AUC standard deviation 0.082 across models, against 0.0003 in the paper. User5 averages AUC 0.83 (0.19 in
+  fold 0, where their mouse data looks different from the rest of their recording), User12 0.94, User3 0.96; most users are above
+  0.98.
+
+### Random split (fold 0 only; not the paper's protocol)
+Splitting overlapping 10-action sequences at random, so test sequences share actions with training ones, gives AUC 0.9999,
+EER 0.3% and F1 0.977, with a spread between users as small as the paper's (AUC standard deviation 0.0002). This matches the
+paper's numbers almost exactly. The paper says it avoided overlap and we cannot see its code, so this is strong evidence rather
+than proof that its test data overlapped with its training data.
+
+### Other sequence lengths (fold 0 only so far)
+| Actions | AUC, ours | AUC, paper | EER, ours |
+|---|---|---|---|
+| 1 | 0.917 | 0.784 | 13.3% |
+| 2 | 0.927 | 0.858 | 11.3% |
+| 5 | 0.932 | 0.958 | 10.1% |
+| 20 | 0.937 | 1.0000 | 9.4% |
+
+20 actions also has folds 1 and 2 finished (AUC 0.995 and 0.992, EER 3.0% and 4.0%). The remaining folds for 1, 2, 5 and 20
+actions are waiting for Colab GPU time.
 
 ## Files
 - `action_lstm.py`: segmentation, 23 features, model, training. Run `python papers/szilagyi_2024/action_lstm.py --help`
