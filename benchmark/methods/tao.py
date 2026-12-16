@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from mouseauth.preprocess import N_FEATURES, event_features, make_windows
+from mouseauth.preprocess import N_FEATURES, event_features
 from mouseauth.protocols import _iforest
 from mouseauth.train import TrainConfig, embed, train_extractor
 
@@ -21,11 +21,16 @@ EVENTS_PER_SAMPLE = WINDOW
 
 
 def samples(pieces, part, quick=False):
-    w = [make_windows(event_features(r), WINDOW, STRIDE) for r in pieces]
-    w = [x for x in w if len(x)]
-    X = np.concatenate(w) if w else np.empty((0, WINDOW, N_FEATURES), np.float32)
-    cap = 50 if quick else CAP[part]
-    return {"X": X[spread(len(X), cap)].astype(np.float16)}
+    # Choose the windows first, then build only those: all windows of a large DFL user would need several GB.
+    starts = [(i, s) for i, r in enumerate(pieces) for s in range(0, len(r) - WINDOW + 1, STRIDE)]
+    keep = [starts[j] for j in spread(len(starts), 50 if quick else CAP[part])]
+    X = np.empty((len(keep), WINDOW, N_FEATURES), np.float16)
+    for i in sorted({i for i, _ in keep}):
+        f = event_features(pieces[i])                             # same features as make_windows would see
+        for j, (k, s) in enumerate(keep):
+            if k == i:
+                X[j] = f[s:s + WINDOW]
+    return {"X": X}
 
 
 def _embed(model, X, chunk=50_000):
