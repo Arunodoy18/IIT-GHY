@@ -38,16 +38,20 @@ def events_per_sample(data) -> float:
     return float(data["X"][te, FEATURES.index("n_points")].mean() * STEPS)
 
 
-def run(data, users, device, seed, quick=False, log=print):
+def run(data, users, device, seed, quick=False, log=print, done=None, save=None):
     X, owner, part = data["X"], data["owner"], data["part"]
     piece = data["piece"] + 1_000_000 * owner                     # unique piece id over all users
     st = sequence_starts(piece, part)
     parts = {name: (st[part[st] == i], owner[st[part[st] == i]]) for i, name in enumerate(("train", "val", "test"))}
     table = torch.from_numpy(normalise(X, part == 0)).to(device)
-    out = {}
+    out = dict(done or {})                                        # users finished before a disconnect
     for ui, u in enumerate(users):
+        if u in out:
+            continue
         r = train_user(table, parts, ui, STEPS, device, seed, epochs=1 if quick else 100, patience=10, checks=4,
                        stop_on=("val",), return_scores=True)
         out[u] = r["scores"]
+        if save:
+            save(u, out[u])
         log(f"  {u}: AUC {r['by_val']['auc']:.4f}  EER {r['by_val']['eer']:.3f}  ({r['epochs_run']:g} epochs)")
     return out, parts["test"][1]

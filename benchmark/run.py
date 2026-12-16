@@ -71,7 +71,16 @@ def evaluate(dataset, method, cache, out, device, seed=0, quick=False, log=print
     users = data.pop("users").tolist()
     mod = METHODS[method]
     t0 = time.time()
-    scores, owner = mod.run(data, users, device, seed, quick, log)
+    part_dir = Path(out) / "partial" / f"{dataset}_{method}"        # one file per finished user: survives a disconnect
+    if "done" in mod.run.__code__.co_varnames:
+        part_dir.mkdir(parents=True, exist_ok=True)
+        done = {u: np.load(part_dir / f"{u}.npy") for u in users if (part_dir / f"{u}.npy").exists()}
+        if done:
+            log(f"  reusing {len(done)} finished users")
+        save = lambda u, s: np.save(part_dir / f"{u}.npy", np.asarray(s, np.float32))
+        scores, owner = mod.run(data, users, device, seed, quick, log, done=done, save=save)
+    else:
+        scores, owner = mod.run(data, users, device, seed, quick, log)
     eps = mod.events_per_sample(data) if hasattr(mod, "events_per_sample") else mod.EVENTS_PER_SAMPLE
     r = {"dataset": dataset, "method": method, "name": mod.NAME, "seed": seed, "quick": quick,
          "seconds": time.time() - t0, "events_per_sample": eps, "split": dict(zip(PARTS, SHARES)),

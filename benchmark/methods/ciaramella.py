@@ -85,18 +85,22 @@ def _resize(X):
     return SI.render(X, np.arange(n), np.full(n, SI.KINDS.index("brightness")), np.zeros((n, 2)))
 
 
-def run(data, users, device, seed, quick=False, log=print):
+def run(data, users, device, seed, quick=False, log=print, done=None, save=None):
     X, owner, part = data["X"], data["owner"], data["part"]
     tr = np.flatnonzero(part == 0)
     Xva, Xte = _resize(X[part == 1]), _resize(X[part == 2])
     rng = np.random.default_rng(seed)
-    out = {}
+    out = dict(done or {})                                        # users finished before a disconnect
     for ui, u in enumerate(users):
         mine = (owner == ui).astype(int)
-        src, kind, p = SI.plan_augmentation(tr, mine, 20 if quick else PER_CLASS, rng)
+        src, kind, p = SI.plan_augmentation(tr, mine, 20 if quick else PER_CLASS, rng)   # always drawn: same rng as a run without breaks
+        if u in out:
+            continue
         p[kind == SI.KINDS.index("shift_x"), 0] *= DPI / 100      # the paper's 200-pixel shift, at this picture size
         Xtr = SI.render(X, src, kind, p, device)
         model, ep = _fit(Xtr, mine[src], Xva, mine[part == 1], device, seed, quick)
         out[u] = SI._predict(model, Xte, device).softmax(1)[:, 1].numpy()
+        if save:
+            save(u, out[u])
         log(f"  {u}: {ep} epochs")
     return out, owner[part == 2]
