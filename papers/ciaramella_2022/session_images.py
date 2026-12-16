@@ -39,12 +39,13 @@ PAPER = {  # Table IV: accuracy, AUC
 
 
 # ---------------------------------------------------------------- images
-def draw_session(events, as_text: bool = True) -> np.ndarray:
+def draw_session(events, as_text: bool = True, dpi: int | None = None) -> np.ndarray:
     """2x2 panel image (move, drag, press, release) as (H, W, 3) uint8.
 
     The authors' script passes coordinates to matplotlib as *text*, so every distinct value gets the next free
     position on the axis in order of appearance. That is why the click panels in the paper's Fig. 2 look like diagonal
-    lines. as_text=True reproduces it; as_text=False draws real screen positions.
+    lines. as_text=True reproduces it; as_text=False draws real screen positions. dpi=None keeps matplotlib's 100;
+    a lower dpi draws the same picture with fewer pixels.
     """
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
@@ -65,7 +66,7 @@ def draw_session(events, as_text: bool = True) -> np.ndarray:
         ax.xaxis.set_visible(False)
         ax.yaxis.set_visible(False)
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", bbox_inches="tight", pad_inches=0)
+    fig.savefig(buf, format="png", bbox_inches="tight", pad_inches=0, dpi=dpi or "figure")
     return np.asarray(Image.open(buf).convert("RGB"))
 
 

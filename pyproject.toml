@@ -26,5 +26,5 @@ build-backend = "hatchling.build"
 packages = ["src/mouseauth"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "papers"]
-pythonpath = ["papers/ciaramella_2022", "papers/szilagyi_2024"]
+testpaths = ["tests", "papers", "benchmark"]
+pythonpath = [".", "papers/ciaramella_2022", "papers/szilagyi_2024"]

@@ -204,8 +204,12 @@ def _scores(p: np.ndarray, y: np.ndarray) -> dict:
             "confusion": confusion_matrix(y, pred, labels=[0, 1]).tolist()}
 
 
-def train_user(table, parts, user: int, n: int, device, seed, epochs=100, patience=10, batch=2048, lr=1e-3, checks=1):
+def train_user(table, parts, user: int, n: int, device, seed, epochs=100, patience=10, batch=2048, lr=1e-3, checks=1,
+               stop_on=("val", "test"), return_scores=False):
     """Binary classifier "is this user `user`?", everyone else negative. `table` is a tensor on `device`.
+
+    Training stops once no loss named in `stop_on` has improved for `patience` checks. return_scores=True adds the
+    test-set probabilities of the epoch chosen on validation data ("scores").
 
     Validation and test loss are measured `checks` times per pass over the training data; `patience` counts those checks.
     """
@@ -243,10 +247,11 @@ def train_user(table, parts, user: int, n: int, device, seed, epochs=100, patien
         for k, l in (("val", lv), ("test", lt)):
             if l < best[k][0]:
                 best[k] = (l, pt.cpu().numpy(), ep)
-        if patience and ep - max(best["val"][2], best["test"][2]) >= patience:
+        if patience and ep - max(best[k][2] for k in stop_on) >= patience:
             break
     yt = D["test"][1].cpu().numpy()
-    return {f"by_{k}": {**_scores(best[k][1], yt), "epoch": best[k][2] / checks} for k in best} | {"epochs_run": ep / checks}
+    out = {f"by_{k}": {**_scores(best[k][1], yt), "epoch": best[k][2] / checks} for k in best} | {"epochs_run": ep / checks}
+    return out | ({"scores": best["val"][1]} if return_scores else {})
 
 
 METRICS = ["precision", "recall", "f1", "auc", "accuracy", "eer"]

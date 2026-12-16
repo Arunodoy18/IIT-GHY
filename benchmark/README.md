@@ -1,0 +1,72 @@
+# Three papers, one protocol
+
+Each paper used its own data, task and split, so their published numbers cannot be compared. Here every method gets the
+**same data, the same split and the same scoring**.
+
+| | Tao et al. 2026 | Ciaramella et al. 2022 | Szilágyi et al. 2024 |
+|---|---|---|---|
+| Idea | sLSTM-MixConv embeddings + Isolation Forest per user | stretch of activity drawn as a picture + CNN | mouse actions (23 features) + LSTM |
+| Sample | 160 events (stride 32) | picture of 1,000 events (stride 500) | 10 actions in a row |
+| Model | one shared extractor, one iForest per user | one VGG-16 (ImageNet start) per user | one LSTM per user |
+| Code reused | `src/mouseauth` | `papers/ciaramella_2022` | `papers/szilagyi_2024` |
+
+## The protocol
+
+1. **Data.** Balabit: the 10 users' training sessions. DFL: all 21 users.
+2. **Time order.** For each user, all recordings are put in time order and joined into one stream of events.
+   - DFL file names are recording times, so this is the real order.
+   - Balabit gives no dates (every session's clock starts at 0), so the sorted session names stand in for time order.
+3. **Split.** For each user, the first 70% of events is **training**, the next 20% **validation**, the last 10% **test**.
+   The cut is made on the raw events, before any method builds samples. All three methods therefore see exactly the same
+   stretches of activity. No window, picture or action sequence crosses a cut, so nothing in the test part was seen in
+   training.
+4. **Training.** Each method learns only from the training part. The validation part is used only to choose when to
+   stop (the epoch with the lowest validation loss). Nothing is tuned on the test part.
+5. **Scoring.** For each user, the method scores every test sample of every user. Genuine samples are the user's own;
+   impostor samples are everyone else's. AUC and EER are computed per user, then averaged over users. Medians are also
+   reported.
+
+Cleaning is the same for all methods: invalid coordinates removed, exact repeated events removed (`mouseauth.preprocess.clean`).
+
+## How each method was fitted to the protocol
+
+- **Tao.** As in our reproduction: windows of 160 events, stride 32, `full_noskip` model, AdamW lr 0.002, batch 64,
+  patience 5. The extractor learns to tell the users apart on the training part. Each user's Isolation Forest is fitted on
+  that user's training embeddings. At most 6,000 / 1,500 / 1,500 windows per user and part, evenly spread in time. This
+  cap only matters for the large DFL users.
+- **Ciaramella.** The paper classifies whole Balabit test sessions as legal or illegal, a different task. Here the same
+  picture (2×2 panels: move, drag, press, release; coordinates plotted as text, as in the authors' script) is drawn for
+  every 1,000 events. Each user gets a CNN for "this user or someone else", trained with the paper's augmentation, 2,000
+  pictures per class, Adam lr 1e-4, batch 32. Pictures are drawn at 30% of matplotlib's pixels; they are shrunk to
+  110×110 for the network anyway. VGG-16 with ImageNet start was the paper's best network in our reproduction. At most
+  600 / 150 / 150 pictures per user and part.
+- **Szilágyi.** As in our reproduction: sequences of 10 actions, 3×LSTM(128), Adam lr 1e-3, batch 2048, 4 checks per
+  epoch, patience 10. The paper picked the epoch on test loss; here it is picked on validation loss only.
+
+A sample covers a different amount of activity in each method (column "events per sample" in the results). Methods that
+look at more events per decision have an easier task.
+
+## Run it
+
+Colab: open [`colab.ipynb`](colab.ipynb), choose a T4 GPU, Run all. Results go to Drive `IIT-GHY-results/benchmark/`.
+
+Locally:
+
+```bash
+python -m benchmark.run --dataset balabit,dfl --method szilagyi,tao,ciaramella --device cuda
+python -m benchmark.run --dataset balabit --users 3 --quick --device cpu     # checks that everything runs (seconds)
+```
+
+Outputs, in `results/benchmark/`:
+- `<dataset>_<method>.json`: per-user AUC and EER, plus every test score.
+- `summary.csv`: the table below.
+- `per_user.csv`: one row per user, method and dataset.
+
+Code: [`protocol.py`](protocol.py) holds the split and the scoring. [`methods/`](methods) has one file per paper.
+[`run.py`](run.py) is the runner, and [`test_benchmark.py`](test_benchmark.py) holds the tests.
+
+## Results
+
+AUC and EER, mean over users (one seed).
+
+*Pending: the Colab run.*
