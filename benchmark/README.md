@@ -101,3 +101,21 @@ What this shows:
 - Under this protocol no method reaches its paper's own numbers (Tao: EER 2.87% on Balabit; Szilágyi: AUC 0.9997 on
   DFL). In our earlier reproductions, scores that high only appeared when training and test windows were drawn at
   random from the same recordings. Here the test part is the last 10% of each user's activity, never seen in training.
+
+## Each paper's own protocol next to the common one
+
+The first two columns use each paper's own data, split and task, as reproduced in its folder; the last uses the common
+70/20/10 protocol on the same dataset. AUC / EER; "–" = not reported.
+
+| Method (dataset) | Paper reports | Ours, paper's protocol | Ours, 70/20/10 in time order |
+|---|---|---|---|
+| Tao 2026 (Balabit) | 0.9945 / 2.87% | 0.9894 / 4.56% (3 seeds) | 0.964 / 8.8% |
+| Ciaramella 2022, VGG-16 (Balabit) | 0.956 / – | 0.955 / 12.0% | 0.916 / 15.9% |
+| Szilágyi 2024, 10 actions (DFL) | 0.9997 / – | 0.977 / 5.8% (5 folds); 0.9999 / 0.3% with random split | 0.980 / 6.5% |
+
+- With its own protocol, every method gets close to its paper: Ciaramella matches (0.955 against 0.956), Tao is 0.5
+  points of AUC below, and Szilágyi matches only when overlapping sequences are split at random.
+- Ciaramella's paper task is different (legal or illegal Balabit test session), so its two left columns are not the
+  same task as the right one.
+- Details: [`docs/results.md`](../docs/results.md) (Tao), [`papers/ciaramella_2022`](../papers/ciaramella_2022),
+  [`papers/szilagyi_2024`](../papers/szilagyi_2024).
