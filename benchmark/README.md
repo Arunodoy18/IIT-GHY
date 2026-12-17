@@ -67,6 +67,31 @@ Code: [`protocol.py`](protocol.py) holds the split and the scoring. [`methods/`]
 
 ## Results
 
-AUC and EER, mean over users (one seed).
+AUC and EER, mean over users (one seed). Same split, same test data and same scoring for every row of a dataset.
 
-*Pending: the Colab run.*
+**Balabit** (10 users)
+
+| Method | AUC | EER | AUC median | EER median | Test samples | Events per sample |
+|---|---|---|---|---|---|---|
+| Tao 2026 (sLSTM-MixConv + iForest) | **0.964** | **8.8%** | 0.972 | 9.0% | 6,933 | 160 |
+| Ciaramella 2022 (session image + VGG-16) | 0.916 | 15.9% | 0.906 | 16.6% | 432 | 1,000 |
+| Szilágyi 2024 (action LSTM) | 0.900 | 16.4% | 0.920 | 16.5% | 7,075 | 297 |
+
+**DFL** (21 users)
+
+| Method | AUC | EER |
+|---|---|---|
+| Szilágyi 2024 (action LSTM) | **0.980** | **6.5%** |
+| Tao 2026 (sLSTM-MixConv + iForest) | 0.972 | 7.5% |
+| Ciaramella 2022 (session image + VGG-16) | *pending: the free Colab GPU limit was reached after 2 of 21 users* |
+
+What this shows so far:
+
+- **On Balabit, Tao's method is clearly best**, at half the EER of the other two. Ciaramella's pictures cover 1,000
+  events each, six times what a Tao window covers, and still score lower.
+- **On DFL, Szilágyi's and Tao's methods are close.** Szilágyi is slightly ahead. DFL has far more data per user (on
+  average 7.2 million events per user against Balabit's 0.23 million), and the per-user action LSTM gains the most
+  from it.
+- Under this protocol no method reaches its paper's own numbers (Tao: EER 2.87% on Balabit; Szilágyi: AUC 0.9997 on
+  DFL). In our earlier reproductions, scores that high only appeared when training and test windows were drawn at
+  random from the same recordings. Here the test part is the last 10% of each user's activity, never seen in training.
