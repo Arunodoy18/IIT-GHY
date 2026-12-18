@@ -26,7 +26,8 @@ Rebuild them with `scripts/collect_results.py`, `scripts/build_report.py`, `scri
 Choose **Runtime → Change runtime type → T4 GPU**, then **Run all**.
 - [Remaining experiments](https://colab.research.google.com/github/Arunodoy18/IIT-GHY/blob/main/notebooks/colab_experiments.ipynb): Fix B, session-level validation and overfitting controls. Saves to Google Drive and resumes after a disconnect.
 - Two further papers, each in its own folder: [`papers/ciaramella_2022`](papers/ciaramella_2022) (sessions as images) and [`papers/szilagyi_2024`](papers/szilagyi_2024) (action LSTM).
-- All three methods compared under one protocol (70/20/10 in time order, AUC and EER, Balabit and DFL): [`benchmark/`](benchmark), notebook [`benchmark/colab.ipynb`](benchmark/colab.ipynb).
+- A fourth, Durmaz & Keskinöz 2023 (speed-coloured pictures + ResNet-50), is coded in [`papers/durmaz_2023`](papers/durmaz_2023); results are pending.
+- The methods compared under one protocol (70/20/10 in time order, AUC and EER, Balabit and DFL): [`benchmark/`](benchmark), notebook [`benchmark/colab.ipynb`](benchmark/colab.ipynb).
 - [Full implementation](https://colab.research.google.com/github/Arunodoy18/IIT-GHY/blob/main/notebooks/balabit_full_implementation.ipynb): the whole method, trained live.
 
 ## Setup

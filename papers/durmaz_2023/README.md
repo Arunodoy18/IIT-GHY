@@ -1,0 +1,48 @@
+# Durmaz & Keskinöz 2023: speed-coloured mouse pictures and a ResNet-50
+*On the Improvements of Mouse Dynamics Based Continuous User Authentication.* IEEE IRI 2023.
+
+Balabit (10 users) → every 100 mouse events drawn as one picture, with speed shown as line colour → one ImageNet
+ResNet-50 per user: "this user" or "someone else".
+Paper: average FAR 0.449%, FRR 0.340%. It reports neither AUC nor EER.
+
+## The picture (the paper's Table II)
+| Event | Drawn as |
+|---|---|
+| Move | Red line. Faster = darker: `255 × speed / 1000`, speed capped at 1,000 px/s |
+| Drag | Yellow line |
+| Left pressed / released | Blue circle / green × |
+| Right pressed / released | Black dot / black × |
+| Scroll up / down | Cyan triangle pointing up / down |
+| Stay | Translucent light red square |
+
+Coordinates are scaled by the largest x and y of the recording.
+
+## As in the paper
+- 100 events per picture, speed colours, the symbols above.
+- Augmentation turns the movement itself by up to ±60° and draws it again; the picture as a whole is not turned.
+- ResNet-50 from ImageNet weights, no frozen layers, last layer replaced by 2 outputs.
+- Adam (0.9, 0.999, eps 1e-7), learning rate 1e-4, weight decay 2e-4, batch 128, at most 100 epochs, early stopping.
+
+## Our choices and differences
+| Point | Paper | Here |
+|---|---|---|
+| Split | 80/10/10 of the pictures; does not say if random or in time order | 70/20/10 per user in time order, cut before any picture is drawn |
+| Augmented pictures | 18,000 per class and user | 4,000 per class and user (free Colab GPU time); training part only |
+| Early stopping | On validation accuracy, patience not given | Lowest validation loss, patience 5 (the rule used for all methods in the benchmark) |
+| Picture size | Not given | 224×224 |
+| "Stay" | Not defined | A pause of 1 second or more |
+| Line width, symbol size | Not given | 2 px lines, 10 px symbols |
+| Metrics | FAR, FRR | AUC, EER |
+| Datasets | Balabit | Balabit and DFL |
+
+Only the common 70/20/10 protocol is run, not the paper's own 80/10/10 split, so our numbers are not a like-for-like
+check of the paper's FAR and FRR.
+
+## Files
+- `mouse_maps.py`: events to pictures, augmentation, model
+- `test_mouse_maps.py`: tests
+- [`../../benchmark/methods/durmaz.py`](../../benchmark/methods/durmaz.py): training and scoring under the common protocol
+- Run it with [`../../benchmark/colab.ipynb`](../../benchmark/colab.ipynb), `METHODS = "durmaz"`
+
+## Results
+Waiting for Colab GPU time. They will be added here and to the comparison in [`../../benchmark/`](../../benchmark).

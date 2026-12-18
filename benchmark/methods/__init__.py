@@ -5,6 +5,6 @@
     run(data, users, device, seed, quick, log) -> ({user: score for every test sample}, real user of each test sample)
                      scores: higher = more genuine; users are given as indices into `users`
 """
-from . import ciaramella, szilagyi, tao
+from . import ciaramella, durmaz, szilagyi, tao
 
-METHODS = {"tao": tao, "ciaramella": ciaramella, "szilagyi": szilagyi}
+METHODS = {"tao": tao, "ciaramella": ciaramella, "szilagyi": szilagyi, "durmaz": durmaz}

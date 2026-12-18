@@ -1,14 +1,14 @@
-# Three papers, one protocol
+# Four papers, one protocol
 
 Each paper used its own data, task and split, so their published numbers cannot be compared. Here every method gets the
 **same data, the same split and the same scoring**.
 
-| | Tao et al. 2026 | Ciaramella et al. 2022 | Szilágyi et al. 2024 |
-|---|---|---|---|
-| Idea | sLSTM-MixConv embeddings + Isolation Forest per user | stretch of activity drawn as a picture + CNN | mouse actions (23 features) + LSTM |
-| Sample | 160 events (stride 32) | picture of 1,000 events (stride 500) | 10 actions in a row |
-| Model | one shared extractor, one iForest per user | one VGG-16 (ImageNet start) per user | one LSTM per user |
-| Code reused | `src/mouseauth` | `papers/ciaramella_2022` | `papers/szilagyi_2024` |
+| | Tao et al. 2026 | Ciaramella et al. 2022 | Szilágyi et al. 2024 | Durmaz & Keskinöz 2023 |
+|---|---|---|---|---|
+| Idea | sLSTM-MixConv embeddings + Isolation Forest per user | stretch of activity drawn as a picture + CNN | mouse actions (23 features) + LSTM | activity drawn as a picture, speed as colour + CNN |
+| Sample | 160 events (stride 32) | picture of 1,000 events (stride 500) | 10 actions in a row | picture of 100 events |
+| Model | one shared extractor, one iForest per user | one VGG-16 (ImageNet start) per user | one LSTM per user | one ResNet-50 (ImageNet start) per user |
+| Code reused | `src/mouseauth` | `papers/ciaramella_2022` | `papers/szilagyi_2024` | `papers/durmaz_2023` |
 
 ## The protocol
 
@@ -17,7 +17,7 @@ Each paper used its own data, task and split, so their published numbers cannot 
    - DFL file names are recording times, so this is the real order.
    - Balabit gives no dates (every session's clock starts at 0), so the sorted session names stand in for time order.
 3. **Split.** For each user, the first 70% of events is **training**, the next 20% **validation**, the last 10% **test**.
-   The cut is made on the raw events, before any method builds samples. All three methods therefore see exactly the same
+   The cut is made on the raw events, before any method builds samples. All methods therefore see exactly the same
    stretches of activity. No window, picture or action sequence crosses a cut, so nothing in the test part was seen in
    training.
 4. **Training.** Each method learns only from the training part. The validation part is used only to choose when to
@@ -42,6 +42,10 @@ Cleaning is the same for all methods: invalid coordinates removed, exact repeate
   600 / 150 / 150 pictures per user and part.
 - **Szilágyi.** As in our reproduction: sequences of 10 actions, 3×LSTM(128), Adam lr 1e-3, batch 2048, 4 checks per
   epoch, patience 10. The paper picked the epoch on test loss; here it is picked on validation loss only.
+- **Durmaz.** One picture per 100 events with the paper's symbols and speed colours, ResNet-50 with the paper's Adam
+  settings and batch 128, patience 5. Only training pictures are augmented (movement turned by up to ±60°), to 4,000
+  per class and user; the paper uses 18,000. At most 3,000 / 250 / 500 pictures per user and part. Choices the paper
+  leaves open are listed in [`papers/durmaz_2023`](../papers/durmaz_2023).
 
 A sample covers a different amount of activity in each method (column "events per sample" in the results). Methods that
 look at more events per decision have an easier task.
@@ -53,7 +57,7 @@ Colab: open [`colab.ipynb`](colab.ipynb), choose a T4 GPU, Run all. Results go t
 Locally:
 
 ```bash
-python -m benchmark.run --dataset balabit,dfl --method szilagyi,tao,ciaramella --device cuda
+python -m benchmark.run --dataset balabit,dfl --method szilagyi,tao,ciaramella,durmaz --device cuda
 python -m benchmark.run --dataset balabit --users 3 --quick --device cpu     # checks that everything runs (seconds)
 ```
 
@@ -68,6 +72,7 @@ Code: [`protocol.py`](protocol.py) holds the split and the scoring. [`methods/`]
 ## Results
 
 AUC and EER, mean over users (one seed). Same split, same test data and same scoring for every row of a dataset.
+Durmaz 2023 is coded and tested but not yet run on a GPU, so it has no row yet.
 
 **Balabit** (10 users)
 

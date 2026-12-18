@@ -8,8 +8,9 @@ md = lambda s: cells.append(nbf.v4.new_markdown_cell(s.strip()))
 code = lambda s: cells.append(nbf.v4.new_code_cell(s.strip()))
 
 md("""
-# Three papers, one protocol
-Tao 2026 (sLSTM-MixConv), Ciaramella 2022 (session images + CNN) and Szilágyi 2024 (action LSTM), each run on Balabit and DFL.
+# Four papers, one protocol
+Tao 2026 (sLSTM-MixConv), Ciaramella 2022 (session images + CNN), Szilágyi 2024 (action LSTM) and
+Durmaz 2023 (speed-coloured images + ResNet-50), each run on Balabit and DFL.
 Every user's events, in time order: first 70% training, next 20% validation, last 10% test. Scored by AUC and EER.
 
 **Runtime → Change runtime type → T4 GPU**, then **Runtime → Run all**, and allow Google Drive when asked.
@@ -19,7 +20,7 @@ code("""
 #@title Settings and GPU check
 SAVE_TO_DRIVE = True                          #@param {type:"boolean"}
 DATASETS = "balabit,dfl"                      #@param {type:"string"}
-METHODS = "szilagyi,tao,ciaramella"           #@param {type:"string"}
+METHODS = "szilagyi,tao,ciaramella,durmaz"    #@param {type:"string"}
 
 import subprocess
 if subprocess.run(["nvidia-smi", "-L"]).returncode != 0:
@@ -52,7 +53,7 @@ print("results folder:", OUT)
 md("""
 ## Run
 For each dataset: cut every user's events 70/20/10, build each method's samples, then train and score each method.
-Szilágyi trains one model per user, Tao one shared model plus one Isolation Forest per user, Ciaramella one CNN per user.
+Szilágyi trains one model per user, Tao one shared model plus one Isolation Forest per user, Ciaramella and Durmaz one CNN per user.
 """)
 code("""
 !python -m benchmark.run --dataset {DATASETS} --method {METHODS} --device cuda --cache "{CACHE}" --out "{OUT}"

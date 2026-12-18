@@ -120,7 +120,7 @@ def summarise(out) -> pd.DataFrame:
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dataset", default="balabit,dfl")
-    p.add_argument("--method", default="szilagyi,tao,ciaramella")
+    p.add_argument("--method", default="szilagyi,tao,ciaramella,durmaz")
     p.add_argument("--data", default="data", help="folder holding balabit/ and dfl/")
     p.add_argument("--cache", default="data/cache")
     p.add_argument("--out", default="results/benchmark")
