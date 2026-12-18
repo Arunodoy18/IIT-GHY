@@ -54,6 +54,8 @@ look at more events per decision have an easier task.
 
 Colab: open [`colab.ipynb`](colab.ipynb), choose a T4 GPU, Run all. Results go to Drive `IIT-GHY-results/benchmark/`.
 
+Kaggle: import [`kaggle.ipynb`](kaggle.ipynb), choose GPU T4 x2 and Internet on, then Save & Run All, one dataset at a time.
+
 Locally:
 
 ```bash
