@@ -93,7 +93,7 @@ Durmaz 2023 is still running on DFL, so it has no DFL row yet.
 | Tao 2026 (sLSTM-MixConv + iForest) | 0.972 | 7.5% | 0.981 | **6.1%** | 31,424 | 160 |
 | Ciaramella 2022 (session image + VGG-16) | 0.789 | 27.5% | 0.766 | 29.3% | 3,020 | 1,000 |
 
-Per-user AUC and EER for every method: `per_user.csv` in the run's results folder.
+Per-user AUC and EER for every method: [`results/per_user.csv`](results/per_user.csv); the two tables above: [`results/summary.csv`](results/summary.csv).
 
 What this shows:
 
