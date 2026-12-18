@@ -45,4 +45,24 @@ check of the paper's FAR and FRR.
 - Run it with [`../../benchmark/colab.ipynb`](../../benchmark/colab.ipynb), `METHODS = "durmaz"`
 
 ## Results
-Waiting for Colab GPU time. They will be added here and to the comparison in [`../../benchmark/`](../../benchmark).
+Common 70/20/10 protocol, one seed, run on a Kaggle T4. DFL is still running. Comparison with the other papers:
+[`../../benchmark/`](../../benchmark).
+
+**Balabit, mean over 10 users: AUC 0.937, EER 13.4%** (median AUC 0.946, EER 13.7%; 2,229 test pictures).
+
+| User | AUC | EER |
+|---|---|---|
+| user7 | 0.946 | 14.3% |
+| user9 | 0.987 | 5.6% |
+| user12 | 0.965 | 9.7% |
+| user15 | 0.967 | 9.4% |
+| user16 | 0.935 | 14.6% |
+| user20 | 0.952 | 13.1% |
+| user21 | 0.911 | 16.0% |
+| user23 | 0.946 | 11.7% |
+| user29 | 0.893 | 19.2% |
+| user35 | 0.867 | 20.4% |
+
+The paper reports FAR 0.449% and FRR 0.340% with its own 80/10/10 split and 18,000 training pictures per class. Our
+error is much higher. The split, the number of pictures and the undefined details listed above all differ, so this run
+does not show which of them causes the gap.

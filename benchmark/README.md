@@ -74,13 +74,14 @@ Code: [`protocol.py`](protocol.py) holds the split and the scoring. [`methods/`]
 ## Results
 
 AUC and EER, mean over users (one seed). Same split, same test data and same scoring for every row of a dataset.
-Durmaz 2023 is coded and tested but not yet run on a GPU, so it has no row yet.
+Durmaz 2023 is still running on DFL, so it has no DFL row yet.
 
 **Balabit** (10 users)
 
 | Method | AUC | EER | AUC median | EER median | Test samples | Events per sample |
 |---|---|---|---|---|---|---|
 | Tao 2026 (sLSTM-MixConv + iForest) | **0.964** | **8.8%** | 0.972 | 9.0% | 6,933 | 160 |
+| Durmaz 2023 (speed-coloured image + ResNet-50) | 0.937 | 13.4% | 0.946 | 13.7% | 2,229 | 100 |
 | Ciaramella 2022 (session image + VGG-16) | 0.916 | 15.9% | 0.906 | 16.6% | 432 | 1,000 |
 | Szilágyi 2024 (action LSTM) | 0.900 | 16.4% | 0.920 | 16.5% | 7,075 | 297 |
 
@@ -96,8 +97,8 @@ Per-user AUC and EER for every method: `per_user.csv` in the run's results folde
 
 What this shows:
 
-- **On Balabit, Tao's method is clearly best**, at half the EER of the other two. Ciaramella's pictures cover 1,000
-  events each, six times what a Tao window covers, and still score lower.
+- **On Balabit, Tao's method is clearly best** (EER 8.8%). Durmaz is second (13.4%) although it decides from the fewest
+  events (100). Ciaramella's pictures cover 1,000 events each and still score lower than both.
 - **On DFL, Szilágyi's and Tao's methods are close.** Szilágyi is slightly ahead on the means; Tao has the lower median
   EER (6.1% against 6.5%), so for the typical user they are level. Tao decides from 160 events, Szilágyi from about
   1,376 (10 DFL actions). DFL has far more data per user (on
