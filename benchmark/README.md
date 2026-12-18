@@ -74,7 +74,6 @@ Code: [`protocol.py`](protocol.py) holds the split and the scoring. [`methods/`]
 ## Results
 
 AUC and EER, mean over users (one seed). Same split, same test data and same scoring for every row of a dataset.
-Durmaz 2023 is still running on DFL, so it has no DFL row yet.
 
 **Balabit** (10 users)
 
@@ -91,6 +90,7 @@ Durmaz 2023 is still running on DFL, so it has no DFL row yet.
 |---|---|---|---|---|---|---|
 | Szilágyi 2024 (action LSTM) | **0.980** | **6.5%** | 0.982 | 6.5% | 106,833 | 1,376 |
 | Tao 2026 (sLSTM-MixConv + iForest) | 0.972 | 7.5% | 0.981 | **6.1%** | 31,424 | 160 |
+| Durmaz 2023 (speed-coloured image + ResNet-50) | 0.814 | 25.5% | 0.826 | 25.4% | 10,438 | 100 |
 | Ciaramella 2022 (session image + VGG-16) | 0.789 | 27.5% | 0.766 | 29.3% | 3,020 | 1,000 |
 
 Per-user AUC and EER for every method: [`results/per_user.csv`](results/per_user.csv); the two tables above: [`results/summary.csv`](results/summary.csv).
@@ -104,8 +104,9 @@ What this shows:
   1,376 (10 DFL actions). DFL has far more data per user (on
   average 7.2 million events per user against Balabit's 0.23 million), and the per-user action LSTM gains the most
   from it.
-- **Ciaramella's pictures are weakest on DFL** (AUC 0.789, EER 27.5%). A likely reason: a drawing of 1,000 events keeps the shape of
-  the movements but loses their timing and speed, which the other two methods use directly.
+- **Both picture methods are weak on DFL** (Durmaz EER 25.5%, Ciaramella 27.5%), although Durmaz is second on Balabit.
+  Durmaz's pictures show speed and Ciaramella's do not, so missing speed alone does not explain it. One untested
+  possibility is the cap on pictures per user: for the largest DFL users, both see only a small part of the training data.
 - Under this protocol no method reaches its paper's own numbers (Tao: EER 2.87% on Balabit; Szilágyi: AUC 0.9997 on
   DFL). In our earlier reproductions, scores that high only appeared when training and test windows were drawn at
   random from the same recordings. Here the test part is the last 10% of each user's activity, never seen in training.

@@ -45,7 +45,7 @@ check of the paper's FAR and FRR.
 - Run it with [`../../benchmark/colab.ipynb`](../../benchmark/colab.ipynb), `METHODS = "durmaz"`
 
 ## Results
-Common 70/20/10 protocol, one seed, run on a Kaggle T4. DFL is still running. Comparison with the other papers:
+Common 70/20/10 protocol, one seed, run on a Kaggle T4. Comparison with the other papers:
 [`../../benchmark/`](../../benchmark).
 
 **Balabit, mean over 10 users: AUC 0.937, EER 13.4%** (median AUC 0.946, EER 13.7%; 2,229 test pictures).
@@ -63,6 +63,33 @@ Common 70/20/10 protocol, one seed, run on a Kaggle T4. DFL is still running. Co
 | user29 | 0.893 | 19.2% |
 | user35 | 0.867 | 20.4% |
 
-The paper reports FAR 0.449% and FRR 0.340% with its own 80/10/10 split and 18,000 training pictures per class. Our
+**DFL, mean over 21 users: AUC 0.814, EER 25.5%** (median AUC 0.826, EER 25.4%; 10,438 test pictures). The paper does not
+use DFL.
+
+| User | AUC | EER |
+|---|---|---|
+| User1 | 0.743 | 32.8% |
+| User2 | 0.866 | 22.4% |
+| User3 | 0.826 | 25.4% |
+| User4 | 0.939 | 12.6% |
+| User5 | 0.709 | 36.8% |
+| User6 | 0.881 | 19.2% |
+| User7 | 0.647 | 38.9% |
+| User8 | 0.897 | 18.4% |
+| User9 | 0.808 | 28.4% |
+| User10 | 0.925 | 13.9% |
+| User11 | 0.977 | 6.4% |
+| User12 | 0.710 | 36.2% |
+| User13 | 0.747 | 32.6% |
+| User14 | 0.640 | 42.2% |
+| User15 | 0.696 | 35.6% |
+| User16 | 0.696 | 36.4% |
+| User17 | 0.845 | 24.3% |
+| User18 | 0.966 | 7.6% |
+| User19 | 0.782 | 31.4% |
+| User20 | 0.933 | 12.6% |
+| User21 | 0.851 | 22.2% |
+
+On Balabit the paper reports FAR 0.449% and FRR 0.340% with its own 80/10/10 split and 18,000 training pictures per class. Our
 error is much higher. The split, the number of pictures and the undefined details listed above all differ, so this run
 does not show which of them causes the gap.
